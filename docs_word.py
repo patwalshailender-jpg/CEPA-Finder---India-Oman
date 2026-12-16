@@ -208,6 +208,7 @@ def invoice_docx(inv: dict) -> bytes:
     places = 3 if inv["currency"] == "OMR" else 2
     totals = E.invoice_totals(inv["items"], inv["tax_rate"], places)
     money = lambda x: f"{x:,.{places}f}"  # noqa: E731
+    unit = lambda x: f"{x:,.{max(places, min(6, -x.normalize().as_tuple().exponent))}f}"  # noqa: E731  unit price keeps its decimals
     cur = inv["currency"]
     s, b = inv["seller"], inv["buyer"]
     missing = [name for name, ok in checks(inv) if not ok]
@@ -246,7 +247,7 @@ def invoice_docx(inv: dict) -> bytes:
     hs_head = "HSN" if india else "HS code"
     rows = [["#", "Description of goods", hs_head, "Qty", "Unit", f"Unit price", "Value", "Discount", "Taxable value"]]
     for n, (it, ln) in enumerate(zip(inv["items"], totals["lines"]), 1):
-        rows.append([n, it["desc"], it["hs"], f"{it['qty']:,.3f}".rstrip("0").rstrip("."), it["unit"], money(E._d(it["price"])),
+        rows.append([n, it["desc"], it["hs"], f"{it['qty']:,.3f}".rstrip("0").rstrip("."), it["unit"], unit(E._d(it["price"])),
                      money(ln["value"]), money(ln["discount"]), money(ln["taxable"])])
     _table(doc, rows, [7, 46, 18, 17, 12, 20, 22, 18, 22], head=True, right=(3, 5, 6, 7, 8))
 

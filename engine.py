@@ -19,20 +19,22 @@ AS_OF = "16 December 2026"
 SRC_2B = "CEPA Annex 2B, Oman's tariff schedule (basic rate as on 1 April 2022)"
 SRC_2A = "CEPA Annex 2A, India's tariff schedule (basic rate as on 1 April 2022)"
 URL = {
-    "2A": "https://commerce.gov.in/wp-content/uploads/2025/12/17062025_Final-Updated_2A-India-Goods-Schedule-Cleanv2-uploaded.pdf",
-    "2B": "https://commerce.gov.in/wp-content/uploads/2025/12/6.-ANNEX-2B-Schedule-of-Specific-Tariff-Commitments-of-Oman-on-Trade-in-Goods.pdf",
+    "2A": "https://www.commerce.gov.in/files/2025-12/17062025_Final-Updated_2A-India-Goods-Schedule-Cleanv2-uploaded.pdf",
+    "2B": "https://www.commerce.gov.in/files/2025-12/17062025_Final-2B-Oman-Goods-Schedule-Clean-uploaded.pdf",
     "3": "https://www.commerce.gov.in/files/2025-12/7.-Chapter-3-Rules-Of-Origin.pdf",
     "3B": "https://www.commerce.gov.in/files/2025-12/9.-Annex-3B-Product-Specific-Rules.pdf",
-    "8A": "https://www.commerce.gov.in/wp-content/uploads/2025/12/20.-ANNEX-8A-Schedule-of-Specific-Commitments-of-India-on-Trade-in-Services.pdf",
-    "8B": "https://www.commerce.gov.in/wp-content/uploads/2025/12/21.-ANNEX-8B-Schedule-of-Specific-Commitments-of-Sultanate-of-Oman-on-Trade-in-Services.pdf",
-    "CEPA": "https://www.commerce.gov.in/india-oman-cepa-agreement",
+    "8A": "https://www.commerce.gov.in/files/2025-12/17062025-Final-8A-India-Service-Schedule-Clean-uploaded.pdf",
+    "8B": "https://www.commerce.gov.in/files/2025-12/17062025-Final-8B-Oman-Services-Schedule-Clean-uploaded.pdf",
+    "CEPA": "https://www.commerce.gov.in/files/2025-12/1.-Table-of-Content.pdf",
+    "NOTIF_ADVISORY": "https://chennaicustoms.gov.in/wp-content/uploads/2026/08/ICES-Advisory-33_2026-Implementation-of-India-Oman-CEPA-in-Customs-EDI-Systems-%E2%80%93-reg.pdf",
 }
+NOTIF = "Notification No. 20/2026-Customs dated 31 May 2026"
 
 
 @lru_cache(maxsize=1)
 def tables() -> dict[str, pd.DataFrame]:
     names = {"oman": "oman_tariff_2b", "india": "india_tariff_2a", "exports": "top100_exports", "imports": "top100_imports",
-             "psr": "psr", "docs": "documents", "svc_oman": "services_oman", "svc_india": "services_india", "syn": "synonyms"}
+             "psr": "psr", "docs": "documents", "svc_oman": "services_oman", "svc_india": "services_india", "syn": "synonyms", "notif": "notif20_2026", "alias": "aliases"}
     return {k: pd.read_csv(DATA / f"{v}.csv", dtype=str, encoding="utf-8", keep_default_na=False) for k, v in names.items()}
 
 
@@ -104,6 +106,18 @@ def translate_query(query: str) -> str:
     return q
 
 
+def _alias(direction: str, query: str) -> list[tuple[str, str]]:
+    """Everyday trade words whose tariff wording differs (data/aliases.csv). Whole-query match only."""
+    q = " ".join(query.split())
+    forms = {q, q[:-1] if q.endswith("s") else q, q[:-2] if q.endswith("es") else q}
+    labels = {h: label for h, label, _ in _corpus(direction)}
+    out: list[tuple[str, str]] = []
+    for r in tables()["alias"].itertuples():
+        if r.word in forms:
+            out += [(h, r.label or labels[h]) for h in r.hs6.split() if h in labels]
+    return out
+
+
 def search_text(direction: str, query: str, limit: int = 12) -> list[tuple[str, str]]:
     """Words to HS 6-digit candidates from both schedules and both top 100 lists. Returns [(hs6, label)].
 
@@ -111,9 +125,10 @@ def search_text(direction: str, query: str, limit: int = 12) -> list[tuple[str, 
     Codes holding every word come first; only if none do are partial matches shown.
     """
     q = utils.default_process(translate_query(str(query or "")[:120]))
+    chosen = _alias(direction, q)
     stems = [w[:6] for w in q.split() if len(w) > 2 and w.isascii()]
     if not stems:
-        return []
+        return chosen
     patterns = [re.compile(r"\b" + re.escape(w) + (r"(?:s|es)?\b" if len(w) <= 4 else "")) for w in stems]
     top = {r.hs6 for r in top100(direction).itertuples()}
     scored = []
@@ -123,11 +138,12 @@ def search_text(direction: str, query: str, limit: int = 12) -> list[tuple[str, 
             in_label = sum(bool(p.search(utils.default_process(label))) for p in patterns)
             scored.append((hit, in_label, hs6 in top, fuzz.token_set_ratio(q, utils.default_process(label)), hs6, label))
     if not scored:
-        return []
+        return chosen[:limit]
     best = max(x[0] for x in scored)
     scored = [x for x in scored if x[0] == best]
     scored.sort(key=lambda x: (-x[1], not x[2], -x[3], x[4]))
-    return [(x[4], x[5]) for x in scored[:limit]]
+    seen = {h for h, _ in chosen}
+    return (chosen + [(x[4], x[5]) for x in scored if x[4] not in seen])[:limit]
 
 
 def number(text: str) -> float | None:
@@ -163,11 +179,60 @@ def classify(direction: str, modality: str) -> tuple[str, int | None]:
     return "check", y
 
 
+@lru_cache(maxsize=1)
+def _notif() -> dict[str, list[dict]]:
+    out: dict[str, list[dict]] = {}
+    for r in tables()["notif"].to_dict("records"):
+        out.setdefault(r["hs8"], []).append(r)
+    return out
+
+
+def related_items(hs8: str) -> list[str]:
+    """Notification tariff items under the same heading that Annex 2A does not have (newer 8-digit splits)."""
+    code = str(hs8)
+    prefix = code[:6] if code.endswith("00") else code[:7] if code.endswith("0") else code[:6]
+    annex = set(tables()["india"]["hs8"])
+    return sorted(h for h in _notif() if h.startswith(prefix) and h not in annex)
+
+
+def notification(hs8: str) -> dict | None:
+    """The Notification 20/2026-Customs entry for an Indian tariff item, or None when the code is not listed.
+
+    A Table III (quota) entry prevails over the other tables. 'split' holds the rates when they differ by description.
+    """
+    code, moved = str(hs8), []
+    rows = _notif().get(code)
+    excluded = dict(zip(tables()["india"]["hs8"], tables()["india"]["modality"])).get(code) == "EXC"
+    if not rows and code.endswith("0") and not excluded:
+        # The tariff item has since been split (e.g. 31021000 into 31021010 and 31021090). Use the new items only if they all agree.
+        moved = related_items(code)
+        found = [r for h in moved for r in _notif()[h]]
+        if found and len({(r["table"], r["bcd"], r["aidc"], r["quota_qty"]) for r in found}) == 1:
+            rows = found[:1]
+    if not rows:
+        return None
+    rows = [r for r in rows if r["table"] == "III"] or rows
+    first = rows[0]
+    bcd = sorted({float(r["bcd"]) for r in rows})
+    return {"moved": moved, "table": first["table"], "bcd": bcd[0] if len(bcd) == 1 else None, "aidc": float(first["aidc"]),
+            "quota_qty": first["quota_qty"], "description": first["description"],
+            "split": [(r["description"], float(r["bcd"])) for r in rows] if len(bcd) > 1 else []}
+
+
 def line_result(direction: str, row) -> dict:
     cat, years = classify(direction, row["modality"])
     mfn = number(row["mfn"])
     cepa = 0.0 if cat == "free" else mfn if cat == "none" else None
-    return {"sno": row["sno"], "hs8": row["hs8"], "description": re.sub(r"^[-\s]+", "", row["description"]).strip() or row["description"], "mfn_text": row["mfn"], "mfn": mfn,
+    notif = notification(row["hs8"]) if direction == OM_IN else None
+    if notif and notif["table"] == "III":
+        # A tariff rate quota applies, even where Annex 2A marks the line for immediate elimination (dates).
+        cat = "quota"
+        cepa = None
+    elif notif and cat in ("phased", "reduce", "check", "quota"):
+        cepa = notif["bcd"]
+    if notif and notif["split"]:
+        cepa = None
+    return {"notif": notif,"sno": row["sno"], "hs8": row["hs8"], "description": re.sub(r"^[-\s]+", "", row["description"]).strip() or row["description"], "mfn_text": row["mfn"], "mfn": mfn,
             "modality": row["modality"], "category": cat, "years": years, "cepa": cepa}
 
 
@@ -249,8 +314,13 @@ def value_addition_build_up(price: float, originating: float, labour: float, ove
     return float(sum(parts) / p * 100)
 
 
+def is_textile(code: str) -> bool:
+    c = digits(code)
+    return len(c) >= 2 and 50 <= int(c[:2]) <= 63
+
+
 def check_origin(code: str, *, wholly_obtained: bool | None = None, shift_done: bool | None = None, va_percent: float | None = None,
-                 method: str = "down", not_shifted_share: float | None = None, direct: bool | None = None,
+                 method: str = "down", not_shifted_share: float | None = None, not_shifted_weight: float | None = None, direct: bool | None = None,
                  minimal_only: bool | None = None, traded_only: bool | None = None) -> dict:
     """Returns {'result': 'pass' | 'fail' | 'incomplete' | 'manual', 'reasons': [...]} against Annex 3B and Chapter 3."""
     rule = origin_rule(code)["rule"]
@@ -294,6 +364,8 @@ def check_origin(code: str, *, wholly_obtained: bool | None = None, shift_done: 
                 oks.append(f"Tariff change {shift.group(1)} is met.")
             elif not_shifted_share is not None and not_shifted_share <= 10:
                 oks.append(f"Tariff change {shift.group(1)} is covered by the 10% de minimis.")
+            elif is_textile(code) and not_shifted_weight is not None and not_shifted_weight < 10:
+                oks.append(f"Tariff change {shift.group(1)} is covered by the textile de minimis: under 10% by weight (Article 3.5).")
             else:
                 fails.append(f"Tariff change {shift.group(1)} is not met.")
         if need:

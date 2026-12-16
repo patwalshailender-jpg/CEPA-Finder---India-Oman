@@ -9,6 +9,7 @@ import datetime as dt
 import html
 import re
 
+import altair as alt
 import pandas as pd
 import streamlit as st
 
@@ -24,9 +25,9 @@ st.markdown(CSS, unsafe_allow_html=True)
 st.markdown(theme.CSS_V2, unsafe_allow_html=True)
 st.markdown("""<style>.tbl{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:.9rem;margin:4px 0 12px 0}
 .tbl th{background:#0B1F3A;color:#fff;text-align:start;padding:8px 10px;font-size:.78rem}.tbl td{padding:8px 10px;border-top:1px solid var(--line);vertical-align:top}
-.tbl tr:nth-child(even) td{background:#F8FAFC}.tag{display:inline-block;border-radius:999px;padding:2px 9px;font-size:.72rem;font-weight:700;white-space:nowrap}
+.tbl tr:nth-child(even) td{background:#F8FAFC}span.tag{display:inline-block;border-radius:999px;padding:2px 9px;font-size:.72rem;font-weight:700;white-space:nowrap}
 [data-testid="stHeaderActionElements"]{display:none}.stTabs [data-testid="stTab"]{padding:9px 11px !important}
-.tag.o{background:#DCFCE7;color:#166534}.tag.c{background:#FEF3C7;color:#92400E}.wrap{overflow-x:auto}
+span.tag.o{background:#DCFCE7;color:#166534}span.tag.c{background:#FEF3C7;color:#92400E}.wrap{overflow-x:auto}
 [class*="st-key-doc_"],[class*="st-key-libcard_"],[class*="st-key-step_"],[class*="st-key-party_"]{background:#fff;box-shadow:0 3px 10px rgba(18,50,92,.05)}
 [class*="st-key-libcard_"]{min-height:215px}[class*="st-key-libcard_"]:hover{box-shadow:0 12px 26px rgba(18,50,92,.13);transform:translateY(-2px);transition:all .18s ease}
 [class*="st-key-step_ok"]{border-left:5px solid #15803D !important}[class*="st-key-step_no"]{border-left:5px solid #B91C1C !important}[class*="st-key-step_wait"]{border-left:5px solid #94A3B8 !important}
@@ -44,8 +45,9 @@ def md(x: str) -> None:
     st.markdown(x, unsafe_allow_html=True)
 
 
-def note(text: str, kind: str = "") -> None:
-    md(f'<div class="note {kind}">{esc(text)}</div>')
+def note(text: str, kind: str = "", ltr: bool = False) -> None:
+    """ltr keeps English text readable on the right-to-left Arabic screen."""
+    md(f'<div class="note {kind}"{' dir="ltr"' if ltr else ""}>{esc(text)}</div>')
 
 
 def link(url: str, label: str) -> str:
@@ -68,29 +70,75 @@ def badge(cat: str) -> str:
 
 
 def treatment(line: dict) -> str:
-    """One sentence on what the annex says for a tariff line."""
-    c, m, y = line["category"], line["modality"], line["years"]
+    """One sentence on what the annex and the notification say for a tariff line."""
+    c, m, y, n = line["category"], line["modality"], line["years"], line.get("notif")
     if c == "free":
-        return "Tariff eliminated from 1 June 2026 (immediate)."
+        return t(L, "tr_free")
     if c == "phased":
-        return f"Phased to zero over {y} years ({'category ' + m if m in ('B', 'C') else m})."
+        return t(L, "tr_phased").format(y=y, c=f"category {m}" if m in ("B", "C") else m)
+    if c == "quota" and n and n["table"] == "III":
+        return t(L, "tr_trq").format(q=n["quota_qty"], m=m)
     if c in ("reduce", "quota"):
         return f"{m}."
     if c == "prohibited":
-        return "Prohibited goods in Oman's schedule."
+        return t(L, "tr_prohibited")
     if c == "none":
-        return "Excluded from CEPA concessions; the applied (MFN) rate applies." if m == "EXC" else f"No tariff elimination. Annex 2B shows: {m}."
-    return f"Annex shows: {m}."
+        return t(L, "tr_excluded") if m == "EXC" else t(L, "tr_noelim").format(m=m)
+    return t(L, "tr_annex").format(m=m)
 
 
 def cepa_text(line: dict) -> str:
-    if line["category"] == "free":
-        return "0%"
-    if line["category"] == "none":
-        return rate(line["mfn_text"])
-    if line["category"] == "prohibited":
+    """The CEPA rate today. Imports into India use Notification 20/2026-Customs (basic customs duty, plus AIDC where it sets one)."""
+    c, n = line["category"], line.get("notif")
+    if c == "prohibited":
         return "-"
+    if n and n["split"]:
+        return " / ".join(f"{x:g}%" for x in sorted({r for _, r in n["split"]})) + " " + t(L, "by_desc")
+    cess = f" + AIDC {n['aidc']:g}%" if n and n["aidc"] else ""
+    if c == "quota":
+        if n and n["table"] == "III":
+            return t(L, "quota_nil") if n["quota_qty"] == "NIL" else f"{n['bcd']:g}% {t(L, 'in_quota')}{cess}"
+        return t(L, "not_stated")
+    if c == "free":
+        return "0%" + cess
+    if c == "none":
+        return rate(line["mfn_text"])
+    if n and n["bcd"] is not None:
+        return f"{n['bcd']:g}%{cess}"
     return t(L, "not_stated")
+
+
+def notif_note(lines: list[dict]) -> None:
+    """What Notification 20/2026-Customs says for the Indian tariff lines on screen."""
+    missing = [l["hs8"] for l in lines if not l["notif"] and l["category"] != "none"]
+    found = [l for l in lines if l["notif"]]
+    keys = {(l["notif"]["table"], l["notif"]["bcd"], l["notif"]["aidc"], l["notif"]["quota_qty"], tuple(l["notif"]["split"]), tuple(l["notif"]["moved"])) for l in found}
+    if len(keys) == 1:
+        n = found[0]["notif"]
+        head = f"{E.NOTIF}, Table {n['table']}: "
+        if n["split"]:
+            text = head + "the rate depends on the description. " + "; ".join(f"{d}: BCD {r:g}%" for d, r in n["split"]) + "."
+        elif n["table"] == "III":
+            text = head + (f"tariff rate quota quantity {n['quota_qty']}. In-quota BCD {n['bcd']:g}%, AIDC {n['aidc']:g}%. "
+                           + ("No in-quota quantity is available while the quantity is nil." if n["quota_qty"] == "NIL"
+                              else "Needs a TRQ authorisation from DGFT (Public Notice 20/2026-27 sets the procedure; confirm on dgft.gov.in)."))
+            if n["description"] != "All goods":
+                text += f" Entry wording: {n['description']}."
+        else:
+            text = head + f"BCD {n['bcd']:g}%" + (f", AIDC {n['aidc']:g}%" if n["table"] == "II" else "") + "."
+        for l in found:
+            if l["notif"]["moved"]:
+                text += f" Annex code {l['hs8']} is not in the notification; it lists {', '.join(l['notif']['moved'])} under the same heading. Confirm your tariff item."
+                break
+        note(text + " Oman origin must be proved. Later amendments are not checked.", "info", ltr=True)
+    elif found:
+        note(f"{E.NOTIF}: the rate differs by tariff line. See the CEPA rate column.", "info", ltr=True)
+    if missing:
+        more = f" and {len(missing) - 5} more" if len(missing) > 5 else ""
+        other = E.related_items(missing[0])
+        also = f" Under the same heading it lists {', '.join(other[:8])} (for {missing[0]})." if other else ""
+        note(f"Not listed under this code number in {E.NOTIF}: {', '.join(missing[:5])}{more}.{also} Confirm the current tariff item with customs before claiming the CEPA rate.", "bad", ltr=True)
+    md(f'<div class="src">{link(E.URL["NOTIF_ADVISORY"], "Customs EDI advisory on Notification 20/2026 (Chennai Customs)")}</div>')
 
 
 def rate(text: str) -> str:
@@ -157,11 +205,16 @@ def run_search() -> None:
         return
     found = E.search_text(S.direction, q)
     if not found:
-        words = ai.search_words(q, ai.get_key())
+        key = ai.get_key()
+        words = ai.search_words(q, key)
         if words:
             found = E.search_text(S.direction, words)
             if found:
                 S.message = f"{t(S.lang, 'ai_used')}: {words}"
+        elif not key:
+            S.message = t(S.lang, "ai_off")
+        elif ai.last_error():
+            S.message = f"{t(S.lang, 'ai_fail')} ({ai.last_error()})"
     S.matches = found
     S.code = found[0][0] if found else ""
     S.pop("match", None)
@@ -216,7 +269,7 @@ with st.container(key="cmdbar"):
         A = assess(D, S.code) if S.code else None
         LINE, PICKED = None, None
         if A and A["found"]:
-            if len({(l["category"], l["mfn_text"], l["modality"]) for l in A["lines"]}) == 1:
+            if len({(l["category"], l["mfn_text"], l["modality"], cepa_text(l)) for l in A["lines"]}) == 1:
                 LINE = A["lines"][0]
             else:
                 by_no = {l["sno"]: l for l in A["lines"]}
@@ -294,7 +347,7 @@ def show_docs(docs: list[dict], ctx: dict) -> None:
             c1, c2, c3 = st.columns([7, 1.5, 2], vertical_alignment="center")
             flag = f' <span class="tag c">{esc(t(L, "confirm"))}</span>' if d["status"] == "confirm" else ""
             c1.markdown(f'<b>{esc(d[f"doc_{L}"])}</b>{flag}<div class="src" style="margin:2px 0 0 0">{esc(t(L, "issuer"))}: {esc(d["issued_by"])}'
-                        + (f'<br>{esc(d["note_en"])}' if d["note_en"] else "") + "</div>", unsafe_allow_html=True)
+                        + (f'<br><span dir="ltr" style="unicode-bidi:isolate">{esc(d["note_en"])}</span>' if d["note_en"] else "") + "</div>", unsafe_allow_html=True)
             if d["source_url"]:
                 c2.link_button(t(L, "source"), d["source_url"], width="stretch")
             c3.download_button(t(L, "template"), lambda d=d: W.templates_docx([d], ctx), f"{d['id']}_{W.file_name(d['doc_en'])}_{stem}.docx", mime,
@@ -321,14 +374,20 @@ with tabs[0]:
         tt = top_table(D)
         k = st.columns(4)
         if D == E.IN_OM:
-            k[0].markdown(kpi("Oman lines at zero duty", "98.08%", "Official figure; 97.96% immediate"), unsafe_allow_html=True)
+            k[0].markdown(kpi(t(L, "k_oman_zero"), "98.08%", t(L, "k_oman_zero_s")), unsafe_allow_html=True)
         else:
-            k[0].markdown(kpi("India lines liberalised", "77.79%", "of 12,556 lines; 94.81% of imports by value"), unsafe_allow_html=True)
-        k[1].markdown(kpi("Top 100 trade", f"USD {tt['FY2025-26 USD mn'].sum():,.1f} mn", "FY 2025-26, sum of the list", "navy"), unsafe_allow_html=True)
-        k[2].markdown(kpi(t(L, "free"), str(int((tt["CEPA"] == "free").sum())), "of 100 items", "gold"), unsafe_allow_html=True)
-        k[3].markdown(kpi("Other treatment", str(int((tt["CEPA"] != "free").sum())), "of 100 items: phased, quota, excluded or mixed", "navy"), unsafe_allow_html=True)
+            k[0].markdown(kpi(t(L, "k_india_lib"), "77.79%", t(L, "k_india_lib_s")), unsafe_allow_html=True)
+        k[1].markdown(kpi(t(L, "k_trade"), f"USD {tt['FY2025-26 USD mn'].sum():,.1f} mn", t(L, "k_trade_s"), "navy"), unsafe_allow_html=True)
+        k[2].markdown(kpi(t(L, "free"), str(int((tt["CEPA"] == "free").sum())), t(L, "k_of100"), "gold"), unsafe_allow_html=True)
+        k[3].markdown(kpi(t(L, "k_other"), str(int((tt["CEPA"] != "free").sum())), t(L, "k_other_s"), "navy"), unsafe_allow_html=True)
         st.write("")
-        st.bar_chart(tt.head(10).set_index("Product")["FY2025-26 USD mn"], horizontal=True, color="#0E7C86", sort="-FY2025-26 USD mn")
+        md(f"**{esc(t(L, 'chart'))}**")
+        top10 = tt.nlargest(10, "FY2025-26 USD mn")
+        top10 = top10.assign(Item=[f"{c} · " + (p[:22] + "…" if len(p) > 22 else p) for p, c in zip(top10["Product"], top10["HS code"])])
+        st.altair_chart(alt.Chart(top10).mark_bar(color="#0E7C86").encode(
+            x=alt.X("FY2025-26 USD mn:Q", title="USD mn"),
+            y=alt.Y("Item:N", sort="-x", title=None, axis=alt.Axis(labelLimit=260)),
+            tooltip=["Product:N", "HS code:N", "FY2025-26 USD mn:Q"]), width="stretch")
         show = tt.assign(CEPA=tt["CEPA"].map(lambda c: t(L, c)))
         st.dataframe(show, hide_index=True, width="stretch")
         st.download_button(f"{t(L, 'download')} CSV", show.to_csv(index=False).encode("utf-8-sig"), f"top100_{D}.csv", "text/csv")
@@ -337,9 +396,9 @@ with tabs[0]:
     else:
         SV = E.services(D)
         k = st.columns(3)
-        k[0].markdown(kpi("Entries in this tool", str(len(SV)), f"{HOST}'s commitments, {ANNEX_S}"), unsafe_allow_html=True)
-        k[1].markdown(kpi("Sector groups", str(SV["group"].nunique()), "", "navy"), unsafe_allow_html=True)
-        k[2].markdown(kpi("Oman sub-sectors committed", "127", "Official figure", "gold"), unsafe_allow_html=True)
+        k[0].markdown(kpi(t(L, "k_entries"), str(len(SV)), f"{HOST} · {ANNEX_S}"), unsafe_allow_html=True)
+        k[1].markdown(kpi(t(L, "k_groups"), str(SV["group"].nunique()), "", "navy"), unsafe_allow_html=True)
+        k[2].markdown(kpi(t(L, "k_oman_sub"), "127", t(L, "k_official"), "gold"), unsafe_allow_html=True)
         st.write("")
         st.dataframe(SV[["group", "sector", "cpc", "mode3_foreign_equity"]].rename(columns={"group": "Group", "sector": "Sector", "cpc": "CPC", "mode3_foreign_equity": "Mode 3 (commercial presence)"}), hide_index=True, width="stretch")
 
@@ -360,7 +419,11 @@ with tabs[1]:
             note(SVC["note"])
         note("This is the CEPA commitment. Domestic law may be more open or add conditions; check it before acting.", "info")
         source_line(f"CEPA {ANNEX_S}", E.URL["8B" if D == E.IN_OM else "8A"])
-        show_docs(E.documents(f"SVC-{D}", ""), template_ctx(SVC["sector"], SVC["cpc"], True))
+        svc_docs = E.documents(f"SVC-{D}", "")
+        if E.ownership_check(SVC["mode3_foreign_equity"], 100) == "nocommit" or SVC["mode3_foreign_equity"].startswith("Not allowed"):
+            svc_docs = [{**d, "status": "confirm", "note_en": "No CEPA commitment for commercial presence (mode 3) in this sector; domestic law decides."}
+                        if d["id"] in ("D44", "D47", "D48") else d for d in svc_docs]
+        show_docs(svc_docs, template_ctx(SVC["sector"], SVC["cpc"], True))
     elif not (A and A["found"]):
         no_item()
     else:
@@ -390,11 +453,10 @@ with tabs[1]:
         if any(l["category"] in ("phased", "reduce") for l in ([PICKED] if PICKED else lines)):
             note(t(L, "year_warn"))
         note(t(L, "lower_mfn"), "info")
-        if D == E.OM_IN and top:
-            if top["correction"]:
+        if D == E.OM_IN:
+            if top and top["correction"]:
                 note(top["correction"])
-            if top["notification"]:
-                note(f"Notification 20/2026-Customs entry for this Top 100 item (carried from the current app; confirm on CBIC): {top['notification']}")
+            notif_note([PICKED] if PICKED else lines)
         if rule["note"]:
             st.caption(rule["note"])
         source_line(E.SRC_2B if D == E.IN_OM else E.SRC_2A, E.URL["2B" if D == E.IN_OM else "2A"])
@@ -423,7 +485,8 @@ with tabs[2]:
             rows.append([f"<b>{esc(c)}</b>", esc(names[c]), badge(a["headline"]), f"{mfn:g}%" if clear else "-", f"{cep:g}%" if clear else "-",
                          f"{E.duty_saving(value, mfn, cep):,.2f}" if clear else "-", esc(a["rule"]["rule"])])
         table([t(L, "hs"), t(L, "desc"), t(L, "treat"), t(L, "mfn"), t(L, "cepa_now"), t(L, "saving"), t(L, "origin_rule")], rows)
-        st.caption("Saving uses the annex basic rate (position on 1 April 2022), in the same currency as the value entered. A dash means lines differ or the current rate is not stated.")
+        st.caption("Saving = annex basic rate (position on 1 April 2022) less the CEPA rate (Oman: Annex 2B; India: Notification 20/2026-Customs), on basic duty only, "
+                   "in the currency entered. A dash means lines differ, a quota applies or no rate is stated.")
     else:
         SV = E.services(D).reset_index(drop=True)
         chosen = st.multiselect("Compare up to 5 sectors", list(SV.index), default=[sid], max_selections=5, format_func=lambda i: SV.loc[i, "sector"][:80], key=f"cmps_{D}_{sid}")
@@ -516,7 +579,19 @@ def eligibility(code: str, rule: str, line: dict | None) -> None:
                     if S.get(skey) is None:
                         return args, False
                     args["not_shifted_share"] = S[skey]
-                    if S[skey] > 10:
+                    if S[skey] > 10 and test == "shift" and E.is_textile(code):
+                        count[0] += 1
+                        wkey2 = f"e_weight_{k}"
+                        with st.container(border=True, key=f"step_{'wait' if S.get(wkey2) is None else 'ok'}_weight_{k}"):
+                            md(f"**{count[0]}. {esc(fill('q_weight'))}**")
+                            st.caption(fill("c_weight"))
+                            st.number_input(fill("q_weight"), min_value=0.0, max_value=100.0, value=None, key=wkey2, label_visibility="collapsed")
+                        if S.get(wkey2) is None:
+                            return args, False
+                        args["not_shifted_weight"] = S[wkey2]
+                        if S[wkey2] >= 10:
+                            return {**args, "direct": True}, True
+                    elif S[skey] > 10:
                         return {**args, "direct": True}, True
             if need:
                 count[0] += 1
@@ -559,7 +634,7 @@ def eligibility(code: str, rule: str, line: dict | None) -> None:
             steps = []
         else:
             head, sub, steps = f"⚠️ {fill('r_check')}", fill("r_check_sub"), []
-        reasons = "".join(f"<li>{esc(r)}</li>" for r in result["reasons"])
+        reasons = "".join(f'<li dir="ltr">{esc(r)}</li>' for r in result["reasons"])
         after = f"<b>{esc(fill('n_title'))}</b><ol>{''.join(f'<li>{esc(x)}</li>' for x in steps)}</ol>" if steps else ""
         md(f'<div class="verdict {kind}"><h3>{esc(head)}</h3><p style="font-size:1.05rem">{esc(sub)}</p><ul>{reasons}</ul>{after}</div>')
     if any(S.get(f"e_{n}_{k}") for n in ("source", "work", "shift", "ship")):
@@ -632,7 +707,7 @@ with tabs[3]:
     else:
         eligibility(A["code"], A["rule"]["rule"], LINE)
         source_line("CEPA Chapter 3 and Annex 3B", E.URL["3B"])
-        st.caption("A screening check only. The issuing authority decides origin and issues the certificate.")
+        st.caption(t(L, "screen"))
 
 
 # 5 Tax and invoicing ------------------------------------------------
@@ -740,8 +815,8 @@ def invoice_form() -> None:
         note("If e-invoicing under Rule 48(4) applies to you, an invoice is valid only after it is registered on the Invoice Registration Portal (IRN and QR code). "
              "This Word file does not register it.", "info")
     else:
-        note("Oman is phasing in e-invoicing (Decision 189/2026). If your business is in a live phase, issue through the e-invoicing system; this Word file is not an "
-             "e-invoice. Invoices are in Arabic; an English invoice needs an Arabic translation on the Tax Authority's request.", "info")
+        note("Oman is phasing in e-invoicing (Decision 189/2026): from 1 April 2027 where annual supplies exceed OMR 5 million, and from 1 October 2027 for others. "
+             "Once your phase is live, issue through the e-invoicing system; this Word file is not an e-invoice. Invoices are in Arabic; an English invoice needs an Arabic translation on the Tax Authority's request.", "info")
     md('<div class="src">' + " · ".join(
         [link("https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter6/rule46_v1.00.html", "CGST Rule 46 (CBIC)")] if india else
         [link("https://mzv.gov.cz/public/aa/7/49/4259098_2607346_VAT_Regulation_unofficial_english_version.pdf", "Oman VAT Executive Regulations (unofficial English translation)"),
@@ -756,33 +831,45 @@ def calculator() -> None:
         note(treatment(LINE), "bad")
         return
     key = f"{D}_{LINE['sno']}"
+    n = LINE.get("notif")
+    claim, cepa_default = False, LINE["cepa"]
+    if n and n["split"]:
+        notif_note([LINE])
+    if LINE["category"] == "quota":
+        cepa_default = LINE["mfn"]
+        if n and n["table"] == "III" and n["quota_qty"] != "NIL":
+            claim = st.checkbox("I hold a DGFT TRQ authorisation for this quantity: use the in-quota rate", key=f"tax_trq_{key}")
+            if claim:
+                cepa_default = n["bcd"]
+        note(treatment(LINE))
+    key += f"_{int(claim)}"
     c = st.columns(3)
     cif = c[0].number_input(t(L, "value"), min_value=0.0, value=10000.0, step=1000.0, key=f"tax_cif_{key}")
     mfn = c[1].number_input("Applied (MFN) duty today, %", min_value=0.0, value=LINE["mfn"], key=f"tax_mfn_{key}",
                             help="Filled from the annex (1 April 2022). Replace with today's rate.")
-    cepa = c[2].number_input("CEPA duty to claim, %", min_value=0.0, value=LINE["cepa"], key=f"tax_cepa_{key}",
-                             help="Blank when the annex does not give the current-year rate. Enter it from the customs tariff.")
-    if D == E.OM_IN and A["top"] and A["top"]["notification"]:
-        note(f"Notification 20/2026-Customs entry for this Top 100 item (carried from the current app; confirm on CBIC): {A['top']['notification']}", "info")
-    if LINE["category"] == "quota":
-        note(f"Quota line: {LINE['modality']}. The in-quota rate needs a DGFT TRQ authorisation; outside the quota the applied rate applies.")
+    cepa = c[2].number_input("CEPA duty to claim, %", min_value=0.0, value=cepa_default, key=f"tax_cepa_{key}",
+                             help="India: basic customs duty from Notification 20/2026. Oman: Annex 2B. Blank means enter it from the customs tariff.")
     if mfn is None or cepa is None:
         note("Enter the CEPA rate from the current customs tariff to calculate." if cepa is None else "Enter the applied duty rate. This line has a specific or compound duty.")
         return
     use = min(mfn, cepa)
     if D == E.OM_IN:
         x = st.columns(3)
-        aidc = x[0].number_input("AIDC, % (if notified)", min_value=0.0, value=0.0, key=f"tax_aidc_{key}")
+        cap = n["aidc"] if n and (n["table"] == "II" or claim) else None
+        aidc = x[0].number_input("AIDC, % (general rate, if any)", min_value=0.0, value=float(n["aidc"]) if n else 0.0, key=f"tax_aidc_{key}",
+                                 help="Prefilled from the notification. The general AIDC rate may be higher: enter it here.")
+        aidc_cepa = aidc if cap is None else min(aidc, cap)
         sws = x[1].number_input("Social welfare surcharge, % of basic duty", min_value=0.0, value=10.0, key=f"tax_sws_{key}", help="Section 110, Finance Act 2018. Some goods are exempt.")
         igst = x[2].number_input("IGST, % (rate for your item)", min_value=0.0, value=None, key=f"tax_igst_{key}")
-        calc = (lambda r: E.landed_india(cif, r, aidc, sws, igst)) if igst is not None else None
+        calc = (lambda r, a: E.landed_india(cif, r, a, sws, igst)) if igst is not None else None
     else:
+        aidc = aidc_cepa = 0.0
         vat = st.number_input("Oman VAT, %", min_value=0.0, value=5.0, key=f"tax_vat_{key}", help="Standard rate 5%. Some goods are zero-rated or exempt. Excise is not included.")
-        calc = lambda r: E.landed_oman(cif, r, vat)  # noqa: E731
+        calc = lambda r, a: E.landed_oman(cif, r, vat)  # noqa: E731
     if calc is None:
         note("Enter the IGST rate to see the landed cost.", "info")
         return
-    without, with_ = calc(mfn), calc(use)
+    without, with_ = calc(mfn, aidc), calc(use, aidc_cepa)
     table(["", "Without CEPA", "With CEPA"], [[esc(n), f"{without[n]:,.2f}", f"{with_[n]:,.2f}"] for n in without])
     m = st.columns(2)
     m[0].markdown(kpi(t(L, "saving"), f"{E.duty_saving(cif, mfn, use):,.2f}", f"{mfn:g}% to {use:g}% on basic duty", "gold"), unsafe_allow_html=True)
@@ -810,7 +897,7 @@ with tabs[4]:
 
 # 6 CEPA Library -----------------------------------------------------
 LIBRARY = [
-    ("📘", "Agreement", "CEPA: all chapters and annexes", "Department of Commerce page with the full agreement.", "To read any chapter in the original.", "CEPA"),
+    ("📘", "Agreement", "CEPA: table of contents", "Department of Commerce list of every chapter and annex.", "To find which chapter covers a point.", "CEPA"),
     ("📦", "Goods tariff", "Annex 2A: India's tariff schedule", "What India charges on goods from Oman.", "Importing into India.", "2A"),
     ("📦", "Goods tariff", "Annex 2B: Oman's tariff schedule", "What Oman charges on goods from India.", "Exporting to Oman.", "2B"),
     ("🛡️", "Origin", "Chapter 3: Rules of Origin", "Origin tests, direct shipment, certificate and verification.", "Before claiming the CEPA rate.", "3"),
@@ -897,11 +984,13 @@ with tabs[6]:
     table(["Rule", "How it works"], [["Rates and eligibility", "Only from fixed tables and rules in code. AI cannot change them."],
                                      ["AI search", "Turns your words into English product words. Codes come only from the schedules."],
                                      ["Unknown code", "No rate is shown."], ["Templates and invoices", "Working drafts. Official forms come from the issuing authority."],
+                                     ["AI search status", "Gemini key is set" if ai.get_key() else "No Gemini key set: only tariff words match"],
                                      ["Privacy", "The app does not save what you type. If AI is on, your search words go to Google Gemini: do not enter client or confidential data."]])
     md("#### Data and limits")
     table(["Data", "Basis"], [["Oman tariff (7,872 lines)", "Annex 2B as uploaded; basic rate as on 1 April 2022"], ["India tariff (12,556 lines)", "Annex 2A; basic rate as on 1 April 2022"],
                               ["Top 100 India to Oman", "File supplied by the user, report dated 15/12/2026"], ["Top 100 Oman to India", "Carried over from the current app; not re-checked"],
-                              ["Staged rates", "The annexes give the period, not the rate for each year"], ["Notification 20/2026 entries", "Carried over from the current app; confirm on CBIC"],
+                              ["Indian CEPA rates", f"{E.NOTIF}, Tables I to III, as gazetted; later amendments not checked"],
+                              ["Staged rates (Oman)", "Annex 2B gives the period, not the rate for each year"],
                               ["Oman VAT invoice rules", "Unofficial English translation; the Arabic text prevails"],
                               ["Hindi and Arabic", "To be checked by a native speaker"], ["Data checked", E.AS_OF]])
     note("For a binding answer, ask the customs authority for an advance ruling.", "info")

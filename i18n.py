@@ -167,3 +167,36 @@ IDX = {"en": 0, "hi": 1, "ar": 2}
 
 def t(lang: str, key: str):
     return T[key][IDX.get(lang, 0)]
+
+
+T.update({
+    'ai_off': ('AI search is off (no Gemini key is set), so only tariff words match. Try another word or an HS code.', 'एआई खोज बंद है (Gemini key सेट नहीं है), इसलिए केवल टैरिफ शब्द मिलते हैं। दूसरा शब्द या HS कोड आज़माएँ।', 'البحث بالذكاء الاصطناعي متوقف (لا يوجد مفتاح Gemini)، لذا تُطابَق كلمات التعرفة فقط. جرّب كلمة أخرى أو رمز HS.'),
+    'ai_fail': ('AI search is not responding. Check the Gemini key in the app settings, or try an HS code.', 'एआई खोज जवाब नहीं दे रही। ऐप सेटिंग में Gemini key जाँचें या HS कोड आज़माएँ।', 'البحث بالذكاء الاصطناعي لا يستجيب. تحقق من مفتاح Gemini في إعدادات التطبيق أو جرّب رمز HS.'),
+    'by_desc': ('(by description)', '(विवरण के अनुसार)', '(حسب الوصف)'),
+    'in_quota': ('in quota', 'कोटा के भीतर', 'ضمن الحصة'),
+    'quota_nil': ('Quota is nil: no in-quota rate', 'कोटा शून्य: कोटा दर उपलब्ध नहीं', 'الحصة صفر: لا يوجد معدل ضمن الحصة'),
+    'tr_free': ('Tariff eliminated from 1 June 2026 (immediate).', '1 जून 2026 से शुल्क समाप्त (तत्काल)।', 'أُلغيت الرسوم من 1 يونيو 2026 (فوراً).'),
+    'tr_phased': ('Phased to zero over {y} years ({c}).', '{y} वर्षों में चरणबद्ध रूप से शून्य ({c})।', 'تُخفَّض تدريجياً إلى الصفر خلال {y} سنوات ({c}).'),
+    'tr_prohibited': ("Prohibited goods in Oman's schedule.", 'ओमान की अनुसूची में निषिद्ध माल।', 'سلع محظورة في جدول عُمان.'),
+    'tr_excluded': ('Excluded from CEPA concessions; the applied (MFN) rate applies.', 'CEPA रियायत से बाहर; लागू (MFN) दर लगेगी।', 'مستثناة من امتيازات الاتفاقية؛ يُطبَّق المعدل المطبق (MFN).'),
+    'tr_noelim': ('No tariff elimination. Annex 2B shows: {m}.', 'शुल्क समाप्ति नहीं। अनुबंध 2B: {m}।', 'لا إلغاء للرسوم. يبيّن الملحق 2B: {m}.'),
+    'tr_trq': ('Tariff rate quota. In-quota rate needs a DGFT TRQ authorisation; quantity: {q}. Annex: {m}.', 'टैरिफ दर कोटा। कोटा दर हेतु DGFT TRQ प्राधिकार आवश्यक; मात्रा: {q}। अनुबंध: {m}।', 'حصة تعرفة. يتطلب معدل الحصة ترخيص TRQ من DGFT؛ الكمية: {q}. الملحق: {m}.'),
+    'tr_annex': ('Annex shows: {m}.', 'अनुबंध में: {m}।', 'يبيّن الملحق: {m}.'),
+    'screen': ('A screening check only. The issuing authority decides origin and issues the certificate.', 'यह केवल प्रारंभिक जाँच है। उत्पत्ति का निर्णय और प्रमाणपत्र जारीकर्ता प्राधिकरण देता है।', 'هذا فحص أولي فقط. الجهة المصدِرة هي التي تقرر المنشأ وتصدر الشهادة.'),
+    'k_oman_zero': ('Oman lines at zero duty', 'शून्य शुल्क वाली ओमान की पंक्तियाँ', 'بنود عُمان المعفاة'),
+    'k_oman_zero_s': ('Official figure; 97.96% immediate', 'आधिकारिक आँकड़ा; 97.96% तत्काल', 'رقم رسمي؛ 97.96% فوراً'),
+    'k_india_lib': ('India lines liberalised', 'भारत की उदारीकृत पंक्तियाँ', 'بنود الهند المحررة'),
+    'k_india_lib_s': ('of 12,556 lines; 94.81% of imports by value', '12,556 पंक्तियों में; मूल्य अनुसार आयात का 94.81%', 'من 12,556 بنداً؛ 94.81% من قيمة الواردات'),
+    'k_trade': ('Top 100 trade', 'शीर्ष 100 व्यापार', 'تجارة أعلى 100'),
+    'k_trade_s': ('FY 2025-26, sum of the list', 'वित्त वर्ष 2025-26, सूची का योग', 'السنة المالية 2025-26، مجموع القائمة'),
+    'k_of100': ('of 100 items', '100 मदों में से', 'من 100 صنف'),
+    'k_other': ('Other treatment', 'अन्य व्यवहार', 'معاملة أخرى'),
+    'k_other_s': ('of 100 items: phased, quota, excluded or mixed', '100 में से: चरणबद्ध, कोटा, बाहर या मिश्रित', 'من 100: تدريجي أو حصة أو مستثنى أو مختلط'),
+    'chart': ('Top 10 items by trade value, FY 2025-26 (USD million)', 'व्यापार मूल्य अनुसार शीर्ष 10 मदें, 2025-26 (मिलियन USD)', 'أعلى 10 أصناف حسب قيمة التجارة 2025-26 (مليون دولار)'),
+    'k_entries': ('Entries in this tool', 'इस टूल में प्रविष्टियाँ', 'المدخلات في هذه الأداة'),
+    'k_groups': ('Sector groups', 'क्षेत्र समूह', 'مجموعات القطاعات'),
+    'k_oman_sub': ('Oman sub-sectors committed', 'ओमान के प्रतिबद्ध उप-क्षेत्र', 'القطاعات الفرعية التي التزمت بها عُمان'),
+    'k_official': ('Official figure', 'आधिकारिक आँकड़ा', 'رقم رسمي'),
+    'q_weight': ('What % by weight of all materials used are the materials with the same code?', 'उपयोग की गई कुल सामग्री के वज़न में समान कोड वाली सामग्री कितने % है?', 'ما نسبة المواد ذات الرمز نفسه من الوزن الكلي للمواد المستخدمة؟'),
+    'c_weight': ('Textiles and clothing (chapters 50-63): under 10% by weight is also allowed (Article 3.5).', 'वस्त्र (अध्याय 50-63): वज़न से 10% से कम भी मान्य (अनुच्छेद 3.5)।', 'المنسوجات والملابس (الفصول 50-63): يُسمح أيضاً بأقل من 10% وزناً (المادة 3.5).'),
+})

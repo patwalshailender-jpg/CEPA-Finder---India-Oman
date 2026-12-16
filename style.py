@@ -86,7 +86,7 @@ div[data-testid="stPopoverBody"] {{ min-width:min(430px,92vw); border-radius:18p
 @media (max-width: 700px) {{ .hero {{ padding:20px; }} .hero h1 {{ font-size:1.6rem; }} .block-container {{ padding-left:.8rem; padding-right:.8rem; }} .kpi .v {{ font-size:1.3rem; }} }}
 </style>
 """
-RTL_CSS = "<style>.stApp, [data-testid='stAppViewContainer'] {direction:rtl;} .stApp p, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp li {text-align:right;} .hero:before{right:auto;left:-80px;} .hero .flagplate{right:auto;left:26px;} .hero .route{display:none;} .hero .waves{transform:scaleX(-1);} .kpi{text-align:right;}</style>"
+RTL_CSS = "<style>.stApp, [data-testid='stAppViewContainer'] {direction:rtl;} .stApp p, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp li {text-align:right;} .hero:before{right:auto;left:-80px;} .hero .flagplate{right:auto;left:26px;} .hero .route{display:none;} .hero .waves{transform:scaleX(-1);} .kpi{text-align:right;} .stApp [data-testid='stSelectbox'] input{direction:ltr;text-align:left;} .note[dir='ltr'], .note[dir='ltr'] p{text-align:left;}</style>"
 
 LOGO = """<svg width="46" height="46" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="CEPA Finder"><defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1">
 <stop offset="0" stop-color="#12325C"/><stop offset="1" stop-color="#0B1F3A"/></linearGradient></defs>

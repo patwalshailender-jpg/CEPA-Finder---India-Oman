@@ -14,6 +14,12 @@ import requests
 
 ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 OUT_OF_SCOPE = "OUT_OF_SCOPE"
+_last = {"error": None}
+
+
+def last_error() -> str | None:
+    """Why the last call failed (HTTP status or error type only, never the key)."""
+    return _last["error"]
 
 
 def _secret(name: str) -> str | None:
@@ -33,18 +39,24 @@ def get_key() -> str | None:
 def _call(prompt: str, key: str, timeout: int = 25) -> str | None:
     model = _secret("GEMINI_MODEL") or "gemini-flash-latest"
     body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.1, "maxOutputTokens": 2048}}
+    _last["error"] = None
     try:
         r = requests.post(ENDPOINT.format(model=model), headers={"x-goog-api-key": key}, json=body, timeout=timeout)
         r.raise_for_status()
         parts = r.json()["candidates"][0]["content"]["parts"]
         return "".join(p.get("text", "") for p in parts).strip() or None
-    except Exception:  # any failure falls back to the fixed tables
+    except requests.HTTPError as exc:  # any failure falls back to the fixed tables
+        _last["error"] = f"HTTP {exc.response.status_code}" if exc.response is not None else "HTTP error"
+        return None
+    except Exception as exc:
+        _last["error"] = type(exc).__name__
         return None
 
 
 def search_words(query: str, key: str | None) -> str | None:
     """Turn a trader's words, in any language, into short English tariff words."""
     q = str(query or "").strip()[:200]
+    _last["error"] = None
     if not key or not q:
         return None
     prompt = ("Translate the product description below into 1 to 4 plain English words as used in a customs tariff. "

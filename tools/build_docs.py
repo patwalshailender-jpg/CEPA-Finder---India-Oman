@@ -9,7 +9,7 @@ from __future__ import annotations
 import csv
 from pathlib import Path
 
-URL_8A = "https://www.commerce.gov.in/wp-content/uploads/2025/12/20.-ANNEX-8A-Schedule-of-Specific-Commitments-of-India-on-Trade-in-Services.pdf"
+URL_8A = "https://www.commerce.gov.in/files/2025-12/17062025-Final-8A-India-Service-Schedule-Clean-uploaded.pdf"
 OUT = Path(__file__).resolve().parents[1] / "data" / "documents.csv"
 
 OMREQ = "https://customs.gov.om/en/search-import-and-export-requirements/"

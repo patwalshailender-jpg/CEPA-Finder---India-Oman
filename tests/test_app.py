@@ -234,3 +234,29 @@ def test_split_line_picker_shows_the_usual_rate():
     at = run(direction="OM-IN", code="81126900")  # same code, different rates
     labels = next(b for b in at.selectbox if str(b.key).startswith("line_")).options[1:]
     assert any("5%" in x for x in labels) and any("10%" in x for x in labels)
+
+
+def test_notification_rates_are_shown():
+    for code, needle in [("08041010", "tariff rate quota quantity Up to 2,000"), ("31021000", "31021010, 31021090"),
+                         ("29221990", "Aminobutanol"), ("39022000", "Quota is nil"), ("01012910", "BCD 27%"),
+                         ("25151210", "CIF value of USD 150"), ("52010020", "52010021")]:
+        at = run(direction="OM-IN", code=code)
+        assert needle in page(at), (code, needle)
+
+
+def test_quota_rate_is_used_only_with_authorisation():
+    at = run(direction="OM-IN", code="76011010")
+    no = next(n for n in at.number_input if str(n.key).startswith("tax_cepa_"))
+    assert no.value == next(n for n in at.number_input if str(n.key).startswith("tax_mfn_")).value
+    next(c for c in at.checkbox if str(c.key).startswith("tax_trq_")).check()
+    at.run()
+    assert not at.exception
+    assert next(n for n in at.number_input if str(n.key).startswith("tax_cepa_")).value == 6.75
+
+
+def test_ai_off_is_said_when_nothing_matches(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    at = run()
+    at.text_input(key="q").set_value("arroz")
+    at.run()
+    assert not at.exception and any("AI search is off" in c.value for c in at.caption)

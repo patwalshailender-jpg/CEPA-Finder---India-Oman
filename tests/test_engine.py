@@ -137,3 +137,46 @@ def test_wholly_obtained_qualifies_whatever_the_product_rule():
 
 def test_goods_traded_unchanged_never_qualify():
     assert E.check_origin("10063020", traded_only=True)["result"] == "fail"
+
+
+def test_notification_table_matches_the_annex():
+    rows = E.tables()["notif"]
+    assert rows["table"].value_counts().to_dict() == {"I": 9801, "II": 155, "III": 50}
+    # No line that Annex 2A excludes may carry a concession.
+    assert not [h for h, m in zip(E.tables()["india"]["hs8"], E.tables()["india"]["modality"]) if m == "EXC" and E.notification(h)]
+
+
+def test_dates_are_a_quota_line_with_trq_document():
+    a = E.assess(E.OM_IN, "08041010")
+    assert a["headline"] == "quota" and a["lines"][0]["notif"]["quota_qty"].startswith("Up to 2,000")
+    assert any("TRQ" in d["doc_en"] for d in a["documents"])
+
+
+def test_indian_rates_come_from_the_notification():
+    line = lambda c: E.assess(E.OM_IN, c)["lines"][0]  # noqa: E731
+    assert line("31021000")["notif"]["aidc"] == 5
+    assert line("01012910")["cepa"] == 27
+    split = line("29221990")
+    assert split["cepa"] is None and {r for _, r in split["notif"]["split"]} == {0.0, 6.0}
+    assert line("39022000")["notif"]["quota_qty"] == "NIL"
+
+
+@pytest.mark.parametrize("word,hs6", [("chicken", "020711"), ("laptop", "847130"), ("toys", "950300"), ("urea", "310210"),
+                                      ("diesel", "271019"), ("crude oil", "270900"), ("gold", "710812"), ("shirts", "610510"),
+                                      ("car tyres", "401110"), ("mobile phones", "851713")])
+def test_everyday_words(word, hs6):
+    assert E.search_text(E.IN_OM, word)[0][0] == hs6 and E.search_text(E.OM_IN, word)[0][0] == hs6
+
+
+def test_textile_de_minimis_by_weight():
+    base = dict(direct=True, minimal_only=False, shift_done=False, not_shifted_share=20, va_percent=60)
+    assert E.check_origin("61051000", not_shifted_weight=9, **base)["result"] == "pass"
+    assert E.check_origin("61051000", not_shifted_weight=10, **base)["result"] == "fail"
+    assert E.check_origin("69072100", not_shifted_weight=9, **base)["result"] == "fail"
+
+
+def test_split_tariff_item_keeps_the_cess():
+    n = E.assess(E.OM_IN, "31021000")["lines"][0]["notif"]
+    assert n["moved"] == ["31021010", "31021090"] and n["aidc"] == 5
+    assert E.assess(E.OM_IN, "52010020")["lines"][0]["notif"] is None  # new items disagree, so nothing is assumed
+    assert E.related_items("52010020") == ["52010021", "52010022", "52010023", "52010024", "52010025"]

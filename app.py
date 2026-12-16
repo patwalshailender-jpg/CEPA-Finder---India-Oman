@@ -5,15 +5,15 @@ Rates, rules and documents come from the fixed tables in data/ through engine.py
 """
 from __future__ import annotations
 
+import datetime as dt
 import html
-import io
 import re
-from decimal import Decimal
 
 import pandas as pd
 import streamlit as st
 
 import ai
+import docs_word as W
 import engine as E
 import theme
 from i18n import IDX, LANGS, T, t
@@ -26,7 +26,13 @@ st.markdown("""<style>.tbl{width:100%;border-collapse:collapse;background:#fff;b
 .tbl th{background:#0B1F3A;color:#fff;text-align:start;padding:8px 10px;font-size:.78rem}.tbl td{padding:8px 10px;border-top:1px solid var(--line);vertical-align:top}
 .tbl tr:nth-child(even) td{background:#F8FAFC}.tag{display:inline-block;border-radius:999px;padding:2px 9px;font-size:.72rem;font-weight:700;white-space:nowrap}
 [data-testid="stHeaderActionElements"]{display:none}.stTabs [data-testid="stTab"]{padding:9px 11px !important}
-.tag.o{background:#DCFCE7;color:#166534}.tag.c{background:#FEF3C7;color:#92400E}.wrap{overflow-x:auto}</style>""", unsafe_allow_html=True)
+.tag.o{background:#DCFCE7;color:#166534}.tag.c{background:#FEF3C7;color:#92400E}.wrap{overflow-x:auto}
+[class*="st-key-doc_"],[class*="st-key-libcard_"],[class*="st-key-step_"],[class*="st-key-party_"]{background:#fff;box-shadow:0 3px 10px rgba(18,50,92,.05)}
+[class*="st-key-libcard_"]{min-height:215px}[class*="st-key-libcard_"]:hover{box-shadow:0 12px 26px rgba(18,50,92,.13);transform:translateY(-2px);transition:all .18s ease}
+[class*="st-key-step_ok"]{border-left:5px solid #15803D !important}[class*="st-key-step_no"]{border-left:5px solid #B91C1C !important}[class*="st-key-step_wait"]{border-left:5px solid #94A3B8 !important}
+.verdict{border-radius:16px;padding:16px 20px;margin:10px 0;border:2px solid}.verdict h3{margin:0 0 6px 0}.verdict ul{margin:6px 0}
+.verdict.pass{background:#F0FDF4;border-color:#15803D}.verdict.fail{background:#FEF2F2;border-color:#B91C1C}.verdict.incomplete{background:#F8FAFC;border-color:#94A3B8}.verdict.manual{background:#FFFBEB;border-color:#B45309}
+[class*="st-key-main_tabs"] [role="tabpanel"] [data-testid="stTab"]::before{display:none !important}</style>""", unsafe_allow_html=True)
 
 COLOR = {"free": "#15803D", "phased": "#0E7C86", "reduce": "#0E7C86", "quota": "#B45309", "none": "#475569", "prohibited": "#B91C1C",
          "check": "#B45309", "mixed": "#B45309", "notfound": "#B91C1C"}
@@ -210,16 +216,14 @@ with st.container(key="cmdbar"):
         A = assess(D, S.code) if S.code else None
         LINE, PICKED = None, None
         if A and A["found"]:
-            if len(A["lines"]) > 1:
+            if len({(l["category"], l["mfn_text"], l["modality"]) for l in A["lines"]}) == 1:
+                LINE = A["lines"][0]
+            else:
                 by_no = {l["sno"]: l for l in A["lines"]}
                 pick = choice(st.selectbox, f"{t(L, 'line')} ({len(by_no)})", [""] + list(by_no),
                               lambda n: t(L, "all_lines") if not n else f"{by_no[n]['hs8']} · {by_no[n]['description'][:90]} · {by_no[n]['modality'][:40]}",
                               f"line_{D}_{S.code}")
                 LINE = PICKED = by_no.get(pick)
-                if LINE is None and len({(l["category"], l["mfn_text"], l["modality"]) for l in A["lines"]}) == 1:
-                    LINE = A["lines"][0]
-            else:
-                LINE = A["lines"][0]
     else:
         SV = E.services(D).reset_index(drop=True)
         q = st.text_input(t(L, "cpc_search"), key="svc_q", max_chars=60).strip().lower()
@@ -266,46 +270,35 @@ def no_item() -> None:
         note(t(L, "none_sel"), "info")
 
 
-def doc_rows(docs: list[dict]) -> list[list[str]]:
-    out = []
-    for d in docs:
-        tag = f'<span class="tag {"o" if d["status"] == "official" else "c"}">{esc(t(L, d["status"]))}</span>'
-        src = link(d["source_url"], t(L, "source"))
-        out.append([esc(t(L, d["stage"])), f'<b>{esc(d[f"doc_{L}"])}</b>' + (f'<div class="src" style="margin:2px 0 0 0">{esc(d["note_en"])}</div>' if d["note_en"] else ""),
-                    esc(d["issued_by"]), f"{tag}<div>{src}</div>"])
-    return out
+def template_ctx(item: str, code: str, service: bool) -> dict:
+    india_out = D == E.IN_OM
+    return {"direction": t("en", D), "code": code, "item": item, "service": service,
+            "origin": "India" if india_out else "Oman", "destination": "Oman" if india_out else "India",
+            "exp_tax": "GSTIN" if india_out else "VATIN", "imp_tax": "VATIN" if india_out else "GSTIN"}
 
 
-def show_docs(docs: list[dict]) -> None:
+def show_docs(docs: list[dict], ctx: dict) -> None:
     md(f"#### {t(L, 'docs')} ({len(docs)})")
-    table([t(L, "stage"), t(L, "document"), t(L, "issuer"), t(L, "status")], doc_rows(docs))
-
-
-def ai_box(record: str, key_suffix: str) -> None:
-    with st.expander(t(L, "explain")):
-        key = ai.get_key()
-        if not key:
-            note(t(L, "ai_off"), "info")
-            return
-        question = st.text_input(t(L, "ask"), key=f"ask_{key_suffix}", max_chars=300)
-        if st.button(t(L, "explain"), key=f"btn_{key_suffix}"):
-            answer, status = ai.explain(record, question, L, key)
-            if status == "ok":
-                st.caption(t(L, "ai_label"))
-                st.write(answer)
-            else:
-                note(t(L, {"blocked": "ai_blocked", "scope": "ai_scope"}.get(status, "ai_down")), "bad" if status == "blocked" else "info")
-
-
-def goods_record() -> str:
-    rows = "\n".join(f"Line {l['hs8']}: {l['description']}. Basic rate {rate(l['mfn_text'])}. {treatment(l)}" for l in ([PICKED] if PICKED else A["lines"][:30]))
-    docs = "; ".join(f"{d['doc_en']} ({d['status']})" for d in A["documents"])
-    return f"Direction: {t('en', D)}. HS code {A['code']}.\n{rows}\nOrigin rule: {A['rule']['rule']}.\nDocuments: {docs}\nData checked {E.AS_OF}."
-
-
-def svc_record() -> str:
-    return (f"Service: {SVC['sector']} (CPC {SVC['cpc']}). Supplied into {HOST}. Mode 1: {E.mode_text(SVC['mode1'])}. Mode 2: {E.mode_text(SVC['mode2'])}. "
-            f"Mode 3: {SVC['mode3_foreign_equity']}. Mode 4: {SVC['mode4']}. {SVC['note']} Source: CEPA {ANNEX_S}. Data checked {E.AS_OF}.")
+    mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    stem = f"{D}_{W.file_name(ctx['code'])}"
+    a, b = st.columns([3, 2], vertical_alignment="center")
+    a.caption(t(L, "template_note"))
+    b.download_button(t(L, "all_templates"), lambda: W.templates_docx(docs, ctx), f"CEPA_templates_{stem}.docx", mime,
+                      key=f"tpl_all_{stem}_{L}", type="primary", on_click="ignore", width="stretch")
+    stage = None
+    for d in docs:
+        if d["stage"] != stage:
+            stage = d["stage"]
+            md(f"**{esc(t(L, stage))}**")
+        with st.container(border=True, key=f"doc_{d['id']}_{stem}"):
+            c1, c2, c3 = st.columns([7, 1.5, 2], vertical_alignment="center")
+            flag = f' <span class="tag c">{esc(t(L, "confirm"))}</span>' if d["status"] == "confirm" else ""
+            c1.markdown(f'<b>{esc(d[f"doc_{L}"])}</b>{flag}<div class="src" style="margin:2px 0 0 0">{esc(t(L, "issuer"))}: {esc(d["issued_by"])}'
+                        + (f'<br>{esc(d["note_en"])}' if d["note_en"] else "") + "</div>", unsafe_allow_html=True)
+            if d["source_url"]:
+                c2.link_button(t(L, "source"), d["source_url"], width="stretch")
+            c3.download_button(t(L, "template"), lambda d=d: W.templates_docx([d], ctx), f"{d['id']}_{W.file_name(d['doc_en'])}_{stem}.docx", mime,
+                               key=f"tpl_{d['id']}_{stem}_{L}", on_click="ignore", width="stretch")
 
 
 def source_line(text: str, url: str) -> None:
@@ -351,6 +344,11 @@ with tabs[0]:
         st.dataframe(SV[["group", "sector", "cpc", "mode3_foreign_equity"]].rename(columns={"group": "Group", "sector": "Sector", "cpc": "CPC", "mode3_foreign_equity": "Mode 3 (commercial presence)"}), hide_index=True, width="stretch")
 
 # 2 Product or service -----------------------------------------------
+def line_table(lines: list[dict]) -> None:
+    table([t(L, "hs"), t(L, "desc"), t(L, "mfn"), t(L, "cepa_now"), t(L, "treat")],
+          [[f"<b>{esc(l['hs8'])}</b>", esc(l["description"]), esc(rate(l["mfn_text"])), f"<b>{esc(cepa_text(l))}</b>", esc(treatment(l))] for l in lines])
+
+
 with tabs[1]:
     if KIND == "services":
         k = st.columns(3)
@@ -361,38 +359,48 @@ with tabs[1]:
         if SVC["note"]:
             note(SVC["note"])
         note("This is the CEPA commitment. Domestic law may be more open or add conditions; check it before acting.", "info")
-        show_docs(E.documents(f"SVC-{D}", ""))
         source_line(f"CEPA {ANNEX_S}", E.URL["8B" if D == E.IN_OM else "8A"])
-        ai_box(svc_record(), f"s{sid}{D}{L}")
+        show_docs(E.documents(f"SVC-{D}", ""), template_ctx(SVC["sector"], SVC["cpc"], True))
     elif not (A and A["found"]):
         no_item()
     else:
-        shown = [PICKED] if PICKED else A["lines"]
+        lines, rule, top = A["lines"], A["rule"], A["top"]
+        uniform = PICKED is None and LINE is not None
+        same = f'<div class="src">{esc(t(L, "matched_to").format(hs6=A["code"][:6], host=HOST))}</div>' if D == E.IN_OM else ""
         md(f'<div class="card"><h3>{badge(LINE["category"] if LINE else A["headline"])} {esc(t(L, "hs"))} {esc(A["code"])}</h3>'
-           f'<div class="hs">{esc(treatment(LINE)) if LINE else esc(t(L, "mixed"))}</div></div>')
-        table([t(L, "hs"), t(L, "desc"), t(L, "mfn"), t(L, "cepa_now"), t(L, "treat")],
-              [[f"<b>{esc(l['hs8'])}</b>", esc(l["description"]), esc(rate(l["mfn_text"])), f"<b>{esc(cepa_text(l))}</b>", esc(treatment(l))] for l in shown])
-        if D == E.IN_OM and len(A["code"]) >= 6:
-            note(t(L, "hs_match"), "info")
-        if D == E.OM_IN and len(A["code"]) == 8 and not any(l["hs8"] == A["code"] for l in A["lines"]):
+           f'<div class="hs">{esc(treatment(LINE)) if LINE else esc(t(L, "mixed"))}</div>{same}</div>')
+        if LINE:
+            k = st.columns(3)
+            k[0].markdown(kpi(t(L, "mfn"), rate(LINE["mfn_text"]), HOST, "navy"), unsafe_allow_html=True)
+            k[1].markdown(kpi(t(L, "cepa_now"), cepa_text(LINE), "CEPA", "gold"), unsafe_allow_html=True)
+            k[2].markdown(kpi(t(L, "origin_rule"), rule["rule"] or "-", f"{rule['level']} {rule['matched']}"), unsafe_allow_html=True)
+            st.write("")
+            if uniform and len(lines) > 1:
+                note(t(L, "same_all").format(n=len(lines), hs6=A["code"][:6], host=HOST), "good")
+                with st.expander(t(L, "show_lines").format(n=len(lines))):
+                    line_table(lines)
+            elif PICKED:
+                line_table([PICKED])
+        else:
+            if D == E.IN_OM and len(A["code"]) >= 6:
+                note(t(L, "hs_match"), "info")
+            line_table(lines)
+        if D == E.OM_IN and len(A["code"]) == 8 and not any(l["hs8"] == A["code"] for l in lines):
             note(t(L, "exact_missing"), "bad")
-        if any(l["category"] in ("phased", "reduce") for l in shown):
+        if any(l["category"] in ("phased", "reduce") for l in ([PICKED] if PICKED else lines)):
             note(t(L, "year_warn"))
         note(t(L, "lower_mfn"), "info")
-        top = A["top"]
         if D == E.OM_IN and top:
             if top["correction"]:
                 note(top["correction"])
             if top["notification"]:
                 note(f"Notification 20/2026-Customs entry for this Top 100 item (carried from the current app; confirm on CBIC): {top['notification']}")
-        rule = A["rule"]
-        md(f'<div class="summary"><div class="t">{esc(t(L, "origin_rule"))}</div><b>{esc(rule["rule"] or "-")}</b> · {esc(rule["level"])} {esc(rule["matched"])}'
-           + (f'<div class="src">{esc(rule["note"])}</div>' if rule["note"] else "") + "</div>")
-        show_docs(A["documents"])
+        if rule["note"]:
+            st.caption(rule["note"])
         source_line(E.SRC_2B if D == E.IN_OM else E.SRC_2A, E.URL["2B" if D == E.IN_OM else "2A"])
         if L != "en":
             st.caption(t(L, "annex_english"))
-        ai_box(goods_record(), f"g{A['code']}{D}{L}")
+        show_docs(A["documents"], template_ctx(top["product"] if top else lines[0]["description"], A["code"], False))
 
 # 3 Compare ----------------------------------------------------------
 with tabs[2]:
@@ -424,15 +432,163 @@ with tabs[2]:
                 esc(SV.loc[i, "mode4"])] for i in chosen])
 
 # 4 Check eligibility ------------------------------------------------
+def rule_words(rule: str) -> list[str]:
+    if rule == "WO":
+        return [t(L, "w_wo")]
+    if not rule or re.search(r"See Annex|Melt and pour| to | or ", rule):
+        return [t(L, "w_manual")]
+    out = []
+    shift = re.search(r"\b(CC|CTH|CTSH)\b", rule)
+    need = re.search(r"VA\s*([\d.]+)%", rule)
+    if shift:
+        out.append(t(L, "w_" + shift.group(1).lower()))
+    if need:
+        x = float(need.group(1))
+        out.append(t(L, "w_va").format(x=f"{x:g}", y=f"{max(x - 5, 0):g}"))
+    return out
+
+
+def eligibility(code: str, rule: str) -> None:
+    k = f"{D}_{code}"
+    manual = bool(rule != "WO" and (not rule or re.search(r"See Annex|Melt and pour| to | or ", rule)))
+    md(f"#### {t(L, 'elig_title')}")
+    note(t(L, "elig_what"), "info")
+    md(f'<div class="summary"><div class="t">{esc(t(L, "rule_for"))} · {esc(t(L, "hs"))} {esc(code)} · {esc(rule or "-")}</div>'
+       + "".join(f"<div>• {esc(w)}</div>" for w in rule_words(rule)) + "</div>")
+
+    val = {None: None, "y": True, "n": False}
+    ans = lambda name: val[S.get(f"{name}_{k}")]  # noqa: E731
+    wo, shift = ans("e_wo") if rule == "WO" else None, ans("e_shift")
+    shift_test = bool(re.search(r"\b(CC|CTH|CTSH)\b", rule)) and not manual
+    need = re.search(r"VA\s*([\d.]+)%", rule) if not manual else None
+
+    steps = ["direct"] + (["wo"] if rule == "WO" else []) + ([] if wo else ["process"]) + (["shift"] if shift_test else [])
+    if (rule == "WO" and wo is False) or (shift_test and shift is False):
+        steps.append("share")
+    if need:
+        steps.append("va")
+
+    args: dict = {}
+    bar = st.empty()
+    done = 0
+
+    def yes_no(name: str, label: str) -> None:
+        key = f"{name}_{k}"
+        wkey = f"{key}__{L}"
+        S.setdefault(key, None)
+        S[wkey] = S[key]
+
+        def keep() -> None:
+            S[key] = S[wkey]
+
+        st.radio(label, ["y", "n"], index=None, format_func=lambda v: t(L, "yes" if v == "y" else "no"), key=wkey, on_change=keep,
+                 horizontal=True, label_visibility="collapsed")
+
+    def card(i: int, name: str, state: str, question: str, why: str):
+        icon = {"ok": "✅", "no": "❌", "wait": "⬜"}[state]
+        box = st.container(border=True, key=f"step_{state}_{name}_{k}")
+        box.markdown(f"**{icon} {t(L, 'step')} {i}. {question}**")
+        box.caption(why)
+        return box
+
+    for i, step in enumerate(steps, 1):
+        if step in ("direct", "process", "wo", "shift"):
+            name = {"direct": "e_direct", "process": "e_process", "wo": "e_wo", "shift": "e_shift"}[step]
+            q = {"direct": "q_direct", "process": "q_process", "wo": "q_wo", "shift": "q_shift"}[step]
+            a = ans(name)
+            share = S.get(f"e_share_{k}")
+            forgiven = a is False and step in ("wo", "shift") and share is not None and share <= 10
+            state = "wait" if a is None else "ok" if a or forgiven else "no"
+            with card(i, step, state, t(L, q), t(L, "why_" + step)):
+                yes_no(name, t(L, q))
+            done += a is not None
+        elif step == "share":
+            share = S.get(f"e_share_{k}")
+            state = "wait" if share is None else "ok" if share <= 10 else "no"
+            with card(i, step, state, t(L, "q_share"), t(L, "why_share")):
+                st.number_input(t(L, "q_share"), min_value=0.0, max_value=100.0, value=None, key=f"e_share_{k}", label_visibility="collapsed")
+            args["not_shifted_share"] = S.get(f"e_share_{k}")
+            done += args["not_shifted_share"] is not None
+        else:
+            placeholder = st.empty()
+            with placeholder.container():
+                va, error, method, required = va_step(i, k, code, float(need.group(1)))
+            if va is not None:
+                args["va_percent"] = va
+                done += 1
+            args["method"] = method
+
+    if wo is not None:
+        args["wholly_obtained"] = wo
+    if shift is not None and shift_test:
+        args["shift_done"] = shift
+    args["direct"] = ans("e_direct")
+    process = ans("e_process")
+    args["minimal_only"] = None if process is None else not process
+
+    bar.progress(done / len(steps), text=t(L, "progress").format(a=done, b=len(steps)))
+    result = E.check_origin(code, **args)
+    S[f"elig_{k}"] = result
+    kind = result["result"]
+    icon = {"pass": "✅", "fail": "❌", "incomplete": "⏳", "manual": "⚠️"}[kind]
+    reasons = "".join(f"<li>{esc(r)}</li>" for r in result["reasons"])
+    md(f'<div class="verdict {kind}"><h3>{icon} {esc(t(L, kind))}</h3><ul>{reasons}</ul><b>{esc(t(L, "next_" + kind))}</b></div>')
+
+    def restart() -> None:
+        for key in [x for x in S if str(x).startswith("e_") and f"_{k}" in str(x)]:
+            del S[key]
+
+    st.button(t(L, "restart"), on_click=restart, key=f"restart_{k}")
+
+
+def va_step(i: int, k: str, code: str, required: float):
+    """The value addition step. Returns (value addition or None, error key or None, method, threshold)."""
+    mkey = f"e_method_{k}"
+    method = S.get(mkey, "down")
+    price = S.get(f"e_price_{k}")
+    threshold = required - 5 if method == "up" else required
+    va, error = None, None
+    try:
+        if method == "down" and price is not None and S.get(f"e_nom_{k}") is not None:
+            va = E.value_addition(price, S[f"e_nom_{k}"])
+        elif method == "up":
+            parts = [S.get(f"e_{n}_{k}") for n in ("om", "labour", "overhead")]
+            if price is not None and all(p is not None for p in parts):
+                va = E.value_addition_build_up(price, *parts)
+    except ValueError as exc:
+        error = f"err_{'nom' if str(exc) == 'non_originating' else exc}"
+    state = "no" if error else "wait" if va is None else "ok" if va + 1e-9 >= threshold else "no"
+    icon = {"ok": "✅", "no": "❌", "wait": "⬜"}[state]
+    with st.container(border=True, key=f"step_{state}_va_{k}"):
+        md(f"**{icon} {t(L, 'step')} {i}. {t(L, 'va')} (≥ {threshold:g}%)**")
+        st.caption(t(L, "why_va"))
+        choice(st.radio, t(L, "method"), ["down", "up"], lambda m: t(L, m), mkey, horizontal=True)
+        if code.startswith("71"):
+            st.caption("Chapter 71: value addition must be worked on the FOB value (Annex 3B).")
+        st.number_input(t(L, "price"), min_value=0.0, value=None, key=f"e_price_{k}")
+        if method == "down":
+            st.number_input(t(L, "nom"), min_value=0.0, value=None, key=f"e_nom_{k}")
+        else:
+            cols = st.columns(3)
+            for c, n in zip(cols, ("om", "labour", "overhead")):
+                c.number_input(t(L, n), min_value=0.0, value=None, key=f"e_{n}_{k}")
+        if error:
+            note(t(L, error), "bad")
+        elif va is not None:
+            st.progress(min(va / 100, 1.0), text=f"{t(L, 'va')}: {va:.2f}% · ≥ {threshold:g}%")
+    return va, error, method, threshold
+
+
 with tabs[3]:
     if KIND == "services":
-        planned = st.number_input("Planned foreign ownership in the local entity, %", min_value=0.0, max_value=100.0, value=100.0, step=1.0, key=f"own_{D}_{sid}")
+        md("#### Can you hold the ownership you plan?")
+        note("This compares your planned foreign ownership with the CEPA commitment for the selected service sector. Move the slider.", "info")
+        planned = st.slider("Planned foreign ownership in the local entity, %", 0, 100, 100, key=f"own_{D}_{sid}")
         res = E.ownership_check(SVC["mode3_foreign_equity"], planned)
-        msg = {"pass": ("Within the ownership figure in the CEPA commitment.", "good"), "fail": ("Above the ownership figure, or not open, under the CEPA commitment.", "bad"),
-               "nocommit": ("No CEPA commitment for commercial presence in this sector. Domestic law decides.", ""),
-               "manual": ("The commitment has conditions. Read the wording below.", "")}[res]
-        note(msg[0], msg[1])
-        note(f"Mode 3 wording: {SVC['mode3_foreign_equity']}", "info")
+        msg = {"pass": ("pass", "✅ Within the ownership figure in the CEPA commitment."), "fail": ("fail", "❌ Above the ownership figure, or not open, under the CEPA commitment."),
+               "nocommit": ("manual", "⚠️ No CEPA commitment for commercial presence in this sector. Domestic law decides."),
+               "manual": ("manual", "⚠️ The commitment has conditions. Read the wording below.")}[res]
+        md(f'<div class="verdict {msg[0]}"><h3>{esc(msg[1])}</h3>Mode 3 wording: {esc(SVC["mode3_foreign_equity"])}</div>')
         md("#### Staff movement (horizontal commitments)")
         if D == E.IN_OM:
             table(["Category", "Stay in Oman"], [["Business visitors", "Up to 90 days"], ["Intra-corporate transferees", "2 years, renewable to a maximum of 4; limited to 50%"],
@@ -444,96 +600,166 @@ with tabs[3]:
     elif not (A and A["found"]):
         no_item()
     else:
-        code, rule = A["code"], A["rule"]["rule"]
-        md(f'<div class="summary"><div class="t">{esc(t(L, "origin_rule"))} · {esc(code)}</div><b>{esc(rule or "-")}</b>'
-           f'<div class="src">CC = change of chapter · CTH = change of heading · CTSH = change of subheading · VA = value addition · WO = wholly obtained</div></div>')
-        opts = ["?", "y", "n"]
-        show = lambda v: t(L, {"?": "unanswered", "y": "yes", "n": "no"}[v])  # noqa: E731
-        val = {"?": None, "y": True, "n": False}
-        k = f"{D}_{code}"
-        ask = lambda q, name: val[choice(st.radio, t(L, q), opts, show, f"{name}_{k}", horizontal=True)]  # noqa: E731
-        args = dict(direct=ask("q_direct", "e_direct"), minimal_only=ask("q_minimal", "e_min"))
-        if rule == "WO":
-            args["wholly_obtained"] = ask("q_wo", "e_wo")
-        if re.search(r"\b(CC|CTH|CTSH)\b", rule):
-            args["shift_done"] = ask("q_shift", "e_shift")
-        if rule == "WO" and args.get("wholly_obtained") is False or args.get("shift_done") is False:
-            args["not_shifted_share"] = st.number_input(t(L, "q_share"), min_value=0.0, max_value=100.0, value=None, key=f"e_share_{k}")
-        if "VA" in rule:
-            method = choice(st.radio, t(L, "method"), ["down", "up"], lambda m: t(L, m), f"e_method_{k}", horizontal=True)
-            args["method"] = method
-            price = st.number_input(t(L, "price"), min_value=0.0, value=None, key=f"e_price_{k}")
-            if code.startswith("71"):
-                st.caption("Chapter 71: value addition must be worked on the FOB value (Annex 3B).")
-            if method == "down":
-                nom = st.number_input(t(L, "nom"), min_value=0.0, value=None, key=f"e_nom_{k}")
-                if price and nom is not None:
-                    args["va_percent"] = E.value_addition(price, nom)
-            else:
-                cols = st.columns(3)
-                parts = [cols[i].number_input(t(L, n), min_value=0.0, value=None, key=f"e_{n}_{k}") for i, n in enumerate(("om", "labour", "overhead"))]
-                if price and all(p is not None for p in parts):
-                    args["va_percent"] = E.value_addition_build_up(price, *parts)
-            if "va_percent" in args:
-                md(kpi(t(L, "va"), f"{args['va_percent']:.2f}%", t(L, method), "gold"))
-        result = E.check_origin(code, **args)
-        S[f"elig_{k}"] = result
-        kind = {"pass": "good", "fail": "bad", "incomplete": "info", "manual": ""}[result["result"]]
-        md(f'<div class="note {kind}"><b>{esc(t(L, result["result"]))}</b><br>' + "<br>".join(esc(r) for r in result["reasons"]) + "</div>")
-        st.caption("A screening check only. The issuing authority decides origin and issues the certificate.")
+        eligibility(A["code"], A["rule"]["rule"])
         source_line("CEPA Chapter 3 and Annex 3B", E.URL["3B"])
+        st.caption("A screening check only. The issuing authority decides origin and issues the certificate.")
 
 
-# 5 CEPA Passport ----------------------------------------------------
-def passport_lines() -> list[tuple[str, str]]:
-    """(style, text) pairs shared by the screen and the Word file."""
-    out = [("h", f"{TAB_NAMES[4]}: {t(L, D)}")]
-    if KIND == "goods":
-        out.append(("p", f"{t(L, 'hs')}: {A['code']}"))
-        for l in ([PICKED] if PICKED else A["lines"][:20]):
-            out.append(("b", f"{l['hs8']} · {l['description']} · {t(L, 'mfn')}: {rate(l['mfn_text'])} · {t(L, 'cepa_now')}: {cepa_text(l)} · {treatment(l)}"))
-        out.append(("p", f"{t(L, 'origin_rule')}: {A['rule']['rule']}"))
-        result = S.get(f"elig_{D}_{A['code']}")
-        if result:
-            out.append(("p", f"{t(L, result['result'])}"))
-        docs, src = A["documents"], (E.SRC_2B if D == E.IN_OM else E.SRC_2A)
+# 5 Tax and invoicing ------------------------------------------------
+def invoice_form() -> None:
+    india = D == E.IN_OM
+    k = f"inv_{D}"
+    tax_id, reg_id = ("GSTIN", "IEC") if india else ("VATIN", "Commercial registration (CR) no.")
+    md(f"#### Commercial invoice: {'export from India (GST)' if india else 'export from Oman (VAT)'}")
+    st.caption("Particulars follow CGST Rule 46 and the export endorsement." if india
+               else "Particulars follow Article 144 of Oman's VAT Executive Regulations. Exports outside the GCC are zero-rated (VAT Law, Article 52).")
+    kind = st.radio("Document", ["commercial", "proforma"], format_func={"commercial": "Commercial / tax invoice", "proforma": "Pro-forma (quotation)"}.get,
+                    horizontal=True, key=f"{k}_kind")
+    c1, c2 = st.columns(2)
+    with c1.container(border=True, key=f"party_seller_{D}"):
+        md("**Supplier / exporter**")
+        seller = {"name": st.text_input("Name", key=f"{k}_sname", max_chars=120), "address": st.text_area("Address", key=f"{k}_sadd", max_chars=300, height=80),
+                  "tax_id": st.text_input(tax_id, key=f"{k}_stax", max_chars=20), "reg_id": st.text_input(reg_id, key=f"{k}_sreg", max_chars=20)}
+    with c2.container(border=True, key=f"party_buyer_{D}"):
+        md("**Buyer / importer**")
+        buyer = {"name": st.text_input("Name", key=f"{k}_bname", max_chars=120), "address": st.text_area("Address", key=f"{k}_badd", max_chars=300, height=80),
+                 "tax_id": st.text_input("VAT / tax no." if india else "GSTIN / tax no.", key=f"{k}_btax", max_chars=20)}
+        delivery = st.text_area("Delivery address (blank = buyer's address)", key=f"{k}_deliv", max_chars=300, height=68)
+
+    md("**Invoice and shipment**")
+    a = st.columns(4)
+    number = a[0].text_input("Invoice no.", key=f"{k}_no", max_chars=16)
+    date = a[1].date_input("Date of issue", value=dt.date.today(), key=f"{k}_date", format="DD/MM/YYYY")
+    supply = a[2].date_input("Date of supply", value=None if india else dt.date.today(), key=f"{k}_sdate", format="DD/MM/YYYY")
+    paid = a[3].date_input("Date of payment", value=None, key=f"{k}_pdate", format="DD/MM/YYYY")
+    b = st.columns(4)
+    currency = b[0].selectbox("Currency", ["USD", "OMR", "INR"], key=f"{k}_cur")
+    local = "INR" if india else "OMR"
+    fx = b[1].number_input(f"Exchange rate: 1 {currency} in {local}", min_value=0.0, value=None, format="%.4f", key=f"{k}_fx_{currency}", disabled=currency == local)
+    terms = b[2].text_input("Payment terms", key=f"{k}_terms", max_chars=80)
+    incoterm = b[3].selectbox("Incoterms", ["FOB", "CIF", "CFR", "EXW", "FCA", "DAP", "DDP"], key=f"{k}_inco")
+    c = st.columns(4)
+    pol = c[0].text_input("Port of loading", key=f"{k}_pol", max_chars=60)
+    pod = c[1].text_input("Port of discharge", key=f"{k}_pod", max_chars=60)
+    mode = c[2].selectbox("Mode of transport", ["Sea", "Air", "Land"], key=f"{k}_mode")
+    ref = c[3].text_input("B/L or AWB no.", key=f"{k}_ref", max_chars=40)
+    d = st.columns(4)
+    packages = d[0].text_input("Packages (number and kind)", key=f"{k}_pkg", max_chars=60)
+    net = d[1].text_input("Net weight", key=f"{k}_net", max_chars=30)
+    gross = d[2].text_input("Gross weight", key=f"{k}_gross", max_chars=30)
+    coo = d[3].text_input("CEPA Certificate of Origin no.", key=f"{k}_coo", max_chars=40)
+
+    md("**Items** (add rows with the + button)")
+    start = pd.DataFrame([{"Description": A["top"]["product"] if A["top"] else A["lines"][0]["description"], "HS code": A["code"], "Quantity": 1.0, "Unit": "KGS",
+                           "Unit price": 0.0, "Discount": 0.0}])
+    edited = st.data_editor(start, num_rows="dynamic", hide_index=True, width="stretch", key=f"{k}_items_{A['code']}",
+                            column_config={"Description": st.column_config.TextColumn(width="large"),
+                                           "Quantity": st.column_config.NumberColumn(min_value=0.0, format="%.3f"),
+                                           "Unit price": st.column_config.NumberColumn(min_value=0.0, format="%.3f"),
+                                           "Discount": st.column_config.NumberColumn("Discount (amount)", min_value=0.0, format="%.3f")})
+    text = lambda v: "" if pd.isna(v) else str(v).strip()  # noqa: E731
+    num = lambda v: 0.0 if pd.isna(v) else float(v)  # noqa: E731
+    items = [{"desc": text(r["Description"]), "hs": text(r["HS code"]), "qty": num(r["Quantity"]), "unit": text(r["Unit"]),
+              "price": num(r["Unit price"]), "discount": num(r["Discount"])} for r in edited.to_dict("records")]
+    items = [i for i in items if i["desc"] or i["hs"] or i["price"]]
+
+    md("**Tax**")
+    supply_type, lut, irn = None, "", ""
+    if india:
+        e = st.columns(3)
+        supply_type = e[0].radio("Export supply", ["lut", "igst"], format_func={"lut": "Under LUT / bond, without IGST", "igst": "With payment of IGST"}.get, key=f"{k}_stype")
+        if supply_type == "lut":
+            lut = e[1].text_input("LUT ARN", key=f"{k}_lut", max_chars=30)
+            tax_rate = 0.0
+        else:
+            tax_rate = e[1].number_input("IGST rate, %", min_value=0.0, max_value=100.0, value=18.0, key=f"{k}_igst", help="Enter the rate notified for your HSN code.")
+        irn = e[2].text_input("IRN (if e-invoicing applies)", key=f"{k}_irn", max_chars=64)
     else:
-        out += [("p", f"{SVC['sector']} (CPC {SVC['cpc']})"), ("b", f"Mode 1: {E.mode_text(SVC['mode1'])}"), ("b", f"Mode 2: {E.mode_text(SVC['mode2'])}"),
-                ("b", f"Mode 3: {SVC['mode3_foreign_equity']}"), ("b", f"Mode 4: {SVC['mode4']}")]
-        docs, src = E.documents(f"SVC-{D}", ""), f"CEPA {ANNEX_S}"
-    out.append(("h", t(L, "docs")))
-    out += [("b", f"{t(L, d['stage'])}: {d[f'doc_{L}']} [{t(L, d['status'])}]") for d in docs]
-    out.append(("p", f"{t(L, 'source')}: {src}. {t(L, 'as_of')} {E.AS_OF}."))
-    out.append(("p", t(L, "disclaimer")))
-    return out
+        tax_rate = st.number_input("VAT rate, % (0 for export outside the GCC)", min_value=0.0, max_value=100.0, value=0.0, key=f"{k}_vat")
+    f = st.columns(2)
+    bank = f[0].text_area("Bank details", key=f"{k}_bank", max_chars=300, height=80)
+    signatory = f[1].text_input("Authorised signatory (name)", key=f"{k}_sign", max_chars=80)
+
+    fmt = lambda v: v.strftime("%d/%m/%Y") if v else ""  # noqa: E731
+    inv = {"direction": D, "kind": kind, "seller": seller, "buyer": buyer, "delivery": delivery, "number": number, "date": fmt(date), "supply_date": fmt(supply),
+           "payment_date": fmt(paid), "payment_terms": terms, "currency": currency, "local": local, "fx": fx if currency != local else None, "incoterm": incoterm,
+           "pol": pol, "pod": pod, "mode": mode, "transport_ref": ref, "packages": packages, "net_wt": net, "gross_wt": gross, "coo_no": coo, "items": items,
+           "tax_rate": tax_rate, "supply_type": supply_type, "lut_ref": lut, "irn": irn, "bank": bank, "signatory": signatory}
+
+    places = 3 if currency == "OMR" else 2
+    try:
+        totals = E.invoice_totals(items, tax_rate, places)
+    except ValueError:
+        note("A discount is larger than its line value. Correct it to continue.", "bad")
+        return
+    m = st.columns(3)
+    m[0].markdown(kpi("Taxable value", f"{currency} {totals['taxable']:,.{places}f}", "After discount", "navy"), unsafe_allow_html=True)
+    m[1].markdown(kpi("IGST" if india else "VAT", f"{currency} {totals['tax']:,.{places}f}", f"{tax_rate:g}%"), unsafe_allow_html=True)
+    m[2].markdown(kpi("Total invoice value", f"{currency} {totals['total']:,.{places}f}", "Including tax", "gold"), unsafe_allow_html=True)
+
+    checks = W.checks(inv)
+    missing = [n for n, ok in checks if not ok]
+    st.write("")
+    if kind == "commercial":
+        with st.expander(f"Compliance check: {len(checks) - len(missing)} of {len(checks)} particulars complete"):
+            table(["Particular", "Status"], [[esc(n), "✅" if ok else "⚠️ Missing or wrong format"] for n, ok in checks])
+    label = "Download pro-forma (Word)" if kind == "proforma" else "Download invoice (Word)" if not missing else "Download DRAFT invoice (Word)"
+    st.download_button(label, lambda: W.invoice_docx(inv), f"{'proforma' if kind == 'proforma' else 'invoice'}_{W.file_name(number or A['code'])}.docx",
+                       "application/vnd.openxmlformats-officedocument.wordprocessingml.document", type="primary", on_click="ignore", key=f"{k}_dl")
+    if india:
+        note("If e-invoicing under Rule 48(4) applies to you, an invoice is valid only after it is registered on the Invoice Registration Portal (IRN and QR code). "
+             "This Word file does not register it.", "info")
+    else:
+        note("Oman is phasing in e-invoicing (Decision 189/2026). If your business is in a live phase, issue through the e-invoicing system; this Word file is not an "
+             "e-invoice. Invoices are in Arabic; an English invoice needs an Arabic translation on the Tax Authority's request.", "info")
+    md('<div class="src">' + " · ".join(
+        [link("https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter6/rule46_v1.00.html", "CGST Rule 46 (CBIC)")] if india else
+        [link("https://mzv.gov.cz/public/aa/7/49/4259098_2607346_VAT_Regulation_unofficial_english_version.pdf", "Oman VAT Executive Regulations (unofficial English translation)"),
+         link("https://mzv.gov.cz/public/63/9e/8d/4173230_2535174_VAT_Law_un_official_English_Published.pdf", "Oman VAT Law (unofficial English translation)")]) + "</div>")
 
 
-def to_word(lines: list[tuple[str, str]], rtl: bool) -> bytes:
-    from docx import Document
-    from docx.oxml.ns import qn
-    doc = Document()
-    for style, text in lines:
-        p = doc.add_heading(text, level=1) if style == "h" else doc.add_paragraph(text, style="List Bullet" if style == "b" else None)
-        if rtl:
-            p._p.get_or_add_pPr().append(p._p.makeelement(qn("w:bidi"), {}))
-    buf = io.BytesIO()
-    doc.save(buf)
-    return buf.getvalue()
+def calculator() -> None:
+    if LINE is None:
+        note(f"{t(L, 'mixed')}: {t(L, 'line')}?", "info")
+        return
+    if LINE["category"] == "prohibited":
+        note(treatment(LINE), "bad")
+        return
+    key = f"{D}_{LINE['sno']}"
+    c = st.columns(3)
+    cif = c[0].number_input(t(L, "value"), min_value=0.0, value=10000.0, step=1000.0, key=f"tax_cif_{key}")
+    mfn = c[1].number_input("Applied (MFN) duty today, %", min_value=0.0, value=LINE["mfn"], key=f"tax_mfn_{key}",
+                            help="Filled from the annex (1 April 2022). Replace with today's rate.")
+    cepa = c[2].number_input("CEPA duty to claim, %", min_value=0.0, value=LINE["cepa"], key=f"tax_cepa_{key}",
+                             help="Blank when the annex does not give the current-year rate. Enter it from the customs tariff.")
+    if D == E.OM_IN and A["top"] and A["top"]["notification"]:
+        note(f"Notification 20/2026-Customs entry for this Top 100 item (carried from the current app; confirm on CBIC): {A['top']['notification']}", "info")
+    if LINE["category"] == "quota":
+        note(f"Quota line: {LINE['modality']}. The in-quota rate needs a DGFT TRQ authorisation; outside the quota the applied rate applies.")
+    if mfn is None or cepa is None:
+        note("Enter the CEPA rate from the current customs tariff to calculate." if cepa is None else "Enter the applied duty rate. This line has a specific or compound duty.")
+        return
+    use = min(mfn, cepa)
+    if D == E.OM_IN:
+        x = st.columns(3)
+        aidc = x[0].number_input("AIDC, % (if notified)", min_value=0.0, value=0.0, key=f"tax_aidc_{key}")
+        sws = x[1].number_input("Social welfare surcharge, % of basic duty", min_value=0.0, value=10.0, key=f"tax_sws_{key}", help="Section 110, Finance Act 2018. Some goods are exempt.")
+        igst = x[2].number_input("IGST, % (rate for your item)", min_value=0.0, value=None, key=f"tax_igst_{key}")
+        calc = (lambda r: E.landed_india(cif, r, aidc, sws, igst)) if igst is not None else None
+    else:
+        vat = st.number_input("Oman VAT, %", min_value=0.0, value=5.0, key=f"tax_vat_{key}", help="Standard rate 5%. Some goods are zero-rated or exempt. Excise is not included.")
+        calc = lambda r: E.landed_oman(cif, r, vat)  # noqa: E731
+    if calc is None:
+        note("Enter the IGST rate to see the landed cost.", "info")
+        return
+    without, with_ = calc(mfn), calc(use)
+    table(["", "Without CEPA", "With CEPA"], [[esc(n), f"{without[n]:,.2f}", f"{with_[n]:,.2f}"] for n in without])
+    m = st.columns(2)
+    m[0].markdown(kpi(t(L, "saving"), f"{E.duty_saving(cif, mfn, use):,.2f}", f"{mfn:g}% to {use:g}% on basic duty", "gold"), unsafe_allow_html=True)
+    m[1].markdown(kpi("Landed cost difference", f"{without['Landed cost'] - with_['Landed cost']:,.2f}", "Includes the effect on other levies", "navy"), unsafe_allow_html=True)
 
 
 with tabs[4]:
-    if KIND == "goods" and not (A and A["found"]):
-        no_item()
-    else:
-        lines = passport_lines()
-        body = "".join(f"<h3>{esc(x)}</h3>" if s == "h" else f"<div>• {esc(x)}</div>" if s == "b" else f"<p>{esc(x)}</p>" for s, x in lines)
-        md(f'<div class="card">{body}</div>')
-        name = A["code"] if KIND == "goods" else f"service_{sid}"
-        st.download_button(f"{t(L, 'download')} Word", to_word(lines, L == "ar"), f"CEPA_Passport_{D}_{name}.docx",
-                           "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
-
-# 6 Tax and invoicing ------------------------------------------------
-with tabs[5]:
     if KIND == "services":
         if D == E.IN_OM:
             table(["Topic", "Position"], [["Oman VAT", "Standard rate 5% (VAT Law, Royal Decree 121/2020). Confirm how your supply is treated."],
@@ -544,107 +770,109 @@ with tabs[5]:
         note("CEPA services commitments do not change VAT, GST or income tax.", "info")
     elif not (A and A["found"]):
         no_item()
-    elif LINE is None:
-        note(f"{t(L, 'mixed')}: {t(L, 'line')}?", "info")
-    elif LINE["category"] == "prohibited":
-        note(treatment(LINE), "bad")
     else:
-        key = f"{D}_{LINE['sno']}"
-        c = st.columns(3)
-        cif = c[0].number_input(t(L, "value"), min_value=0.0, value=10000.0, step=1000.0, key=f"tax_cif_{key}")
-        mfn = c[1].number_input("Applied (MFN) duty today, %", min_value=0.0, value=LINE["mfn"], key=f"tax_mfn_{key}",
-                                help="Filled from the annex (1 April 2022). Replace with today's rate.")
-        cepa_default = LINE["cepa"]
-        cepa = c[2].number_input("CEPA duty to claim, %", min_value=0.0, value=cepa_default, key=f"tax_cepa_{key}",
-                                 help="Blank when the annex does not give the current-year rate. Enter it from the customs tariff.")
-        if D == E.OM_IN and A["top"] and A["top"]["notification"]:
-            note(f"Notification 20/2026-Customs entry for this Top 100 item (carried from the current app; confirm on CBIC): {A['top']['notification']}", "info")
-        if LINE["category"] == "quota":
-            note(f"Quota line: {LINE['modality']}. The in-quota rate needs a DGFT TRQ authorisation; outside the quota the applied rate applies.")
-        if mfn is None or cepa is None:
-            note("Enter the CEPA rate from the current customs tariff to calculate." if cepa is None else "Enter the applied duty rate. This line has a specific or compound duty.")
+        sub_inv, sub_calc = st.tabs(["Commercial invoice", "Duty and tax calculator"])
+        with sub_inv:
+            invoice_form()
+        with sub_calc:
+            calculator()
+
+
+# 6 CEPA Library -----------------------------------------------------
+LIBRARY = [
+    ("📘", "Agreement", "CEPA: all chapters and annexes", "Department of Commerce page with the full agreement.", "To read any chapter in the original.", "CEPA"),
+    ("📦", "Goods tariff", "Annex 2A: India's tariff schedule", "What India charges on goods from Oman.", "Importing into India.", "2A"),
+    ("📦", "Goods tariff", "Annex 2B: Oman's tariff schedule", "What Oman charges on goods from India.", "Exporting to Oman.", "2B"),
+    ("🛡️", "Origin", "Chapter 3: Rules of Origin", "Origin tests, direct shipment, certificate and verification.", "Before claiming the CEPA rate.", "3"),
+    ("🛡️", "Origin", "Annex 3B: Product specific rules", "The test for each HS chapter, heading or subheading.", "To know the rule for your code.", "3B"),
+    ("🤝", "Services", "Annex 8A: India's services commitments", "Sectors India has opened to Omani suppliers.", "Supplying services into India.", "8A"),
+    ("🤝", "Services", "Annex 8B: Oman's services commitments", "Sectors Oman has opened to Indian suppliers.", "Supplying services into Oman.", "8B"),
+]
+
+
+@st.cache_data(show_spinner=False)
+def library_schedule(direction: str) -> pd.DataFrame:
+    s = E.schedule(direction)
+    cats = [E.classify(direction, m)[0] for m in s["modality"]]
+    return s[["hs8", "description", "mfn", "modality"]].assign(category=cats)
+
+
+def open_code(code: str) -> None:
+    S.kind, S.code, S.matches, S.message, S.q = "goods", code, [], "", ""
+    S.pop(f"top_{S.direction}", None)
+
+
+with tabs[5]:
+    md("#### Official documents")
+    cats = list(dict.fromkeys(x[1] for x in LIBRARY))
+    want = st.pills("Show", ["All"] + cats, default="All", key="lib_cat", label_visibility="collapsed") or "All"
+    cards = [x for x in LIBRARY if want in ("All", x[1])]
+    for row in range(0, len(cards), 3):
+        for col, (icon, cat, title, what, when, key) in zip(st.columns(3), cards[row:row + 3]):
+            with col.container(border=True, key=f"libcard_{key}"):
+                md(f'<div style="font-size:1.6rem">{icon}</div><b>{esc(title)}</b><div class="src">{esc(what)}<br><i>Use it: {esc(when)}</i></div>')
+                st.link_button(t(L, "open_doc"), E.URL[key], width="stretch")
+
+    md(f"#### Tariff explorer: {'Oman' if D == E.IN_OM else 'India'}'s schedule")
+    sch = library_schedule(D)
+    zero = int((sch["category"] == "free").sum())
+    k = st.columns(4)
+    for col, label, value, cls in zip(k, ["Tariff lines", t(L, "free"), t(L, "none"), "Other treatment"],
+                                      [len(sch), zero, int((sch["category"] == "none").sum()), int((~sch["category"].isin(["free", "none"])).sum())],
+                                      ["navy", "gold", "", "navy"]):
+        col.markdown(kpi(label, f"{value:,}", "", cls), unsafe_allow_html=True)
+    st.write("")
+    query = st.text_input("Search by HS code or words in the description", key="lib_hs", max_chars=40).strip().lower()
+    present = [c for c in ("free", "phased", "reduce", "quota", "none", "prohibited", "check") if (sch["category"] == c).any()]
+    treat = st.pills("Treatment", present, format_func=lambda c: t(L, c), selection_mode="multi", key=f"lib_treat_{D}")
+    hit = sch
+    if query:
+        if E.is_code(query) or query.isdigit():
+            hit = hit[hit["hs8"].str.startswith(E.digits(query))]
         else:
-            use = min(mfn, cepa)
-            if D == E.OM_IN:
-                x = st.columns(3)
-                aidc = x[0].number_input("AIDC, % (if notified)", min_value=0.0, value=0.0, key=f"tax_aidc_{key}")
-                sws = x[1].number_input("Social welfare surcharge, % of basic duty", min_value=0.0, value=10.0, key=f"tax_sws_{key}", help="Section 110, Finance Act 2018. Some goods are exempt.")
-                igst = x[2].number_input("IGST, % (rate for your item)", min_value=0.0, value=None, key=f"tax_igst_{key}")
-                calc = (lambda r: E.landed_india(cif, r, aidc, sws, igst)) if igst is not None else None
-            else:
-                vat = st.number_input("Oman VAT, %", min_value=0.0, value=5.0, key=f"tax_vat_{key}", help="Standard rate 5%. Some goods are zero-rated or exempt. Excise is not included.")
-                calc = lambda r: E.landed_oman(cif, r, vat)  # noqa: E731
-            if calc is None:
-                note("Enter the IGST rate to see the landed cost.", "info")
-            else:
-                without, with_ = calc(mfn), calc(use)
-                table(["", "Without CEPA", "With CEPA"], [[esc(n), f"{without[n]:,.2f}", f"{with_[n]:,.2f}"] for n in without])
-                m = st.columns(2)
-                m[0].markdown(kpi(t(L, "saving"), f"{E.duty_saving(cif, mfn, use):,.2f}", f"{mfn:g}% to {use:g}% on basic duty", "gold"), unsafe_allow_html=True)
-                m[1].markdown(kpi("Landed cost difference", f"{without['Landed cost'] - with_['Landed cost']:,.2f}", "Includes the effect on other levies", "navy"), unsafe_allow_html=True)
-        md("#### Pro-forma invoice")
-        p = st.columns(2)
-        seller = p[0].text_input("Seller", key="pf_seller", max_chars=100)
-        buyer = p[1].text_input("Buyer", key="pf_buyer", max_chars=100)
-        q = st.columns(3)
-        qty = q[0].number_input("Quantity", min_value=0.0, value=1.0, key="pf_qty")
-        price = q[1].number_input("Unit price", min_value=0.0, value=0.0, key="pf_price")
-        cur = q[2].selectbox("Currency", ["USD", "OMR", "INR"], key="pf_cur")
-        total = E.money(Decimal(str(qty)) * Decimal(str(price)))
-        origin_c = "India" if D == E.IN_OM else "Oman"
-        inv = [("h", "Pro-forma invoice"), ("p", f"Seller: {seller}"), ("p", f"Buyer: {buyer}"), ("b", f"HS code: {LINE['hs8']} ({HOST} tariff)"),
-               ("b", f"Goods: {LINE['description']}"), ("b", f"Country of origin: {origin_c}"), ("b", f"Quantity: {qty:g}; unit price: {cur} {price:,.3f}"),
-               ("b", f"Total: {cur} {total:,.2f}"), ("p", "Preference under the India-Oman CEPA to be claimed with a Certificate of Origin issued by the authorised agency.")]
-        st.download_button(f"{t(L, 'download')} pro-forma (Word)", to_word(inv, False), f"proforma_{LINE['hs8']}.docx",
-                           "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+            for word in query.split():
+                hit = hit[hit["description"].str.contains(rf"(?<![a-z0-9]){re.escape(word)}", case=False, regex=True)]
+    if treat:
+        hit = hit[hit["category"].isin(treat)]
+    if query or treat:
+        st.caption(f"{len(hit):,} lines" + (" (first 500 shown)" if len(hit) > 500 else "") + ". Click a row to see the detail.")
+        shown = hit.head(500).reset_index(drop=True)
+        view = shown.assign(category=shown["category"].map(lambda c: t(L, c)))
+        picked = st.dataframe(view.rename(columns={"hs8": "HS code", "description": "Description", "mfn": "Basic rate", "modality": "Annex wording", "category": "Treatment"}),
+                              hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row", key=f"lib_table_{D}")
+        rows_sel = picked.selection.rows if picked else []
+        if rows_sel and rows_sel[0] < len(shown):
+            r = shown.iloc[rows_sel[0]]
+            orule = E.origin_rule(r["hs8"])
+            md(f'<div class="card"><h3>{badge(r["category"])} {esc(t(L, "hs"))} {esc(r["hs8"])}</h3>{esc(r["description"])}'
+               f'<div class="src">{esc(t(L, "mfn"))}: {esc(rate(r["mfn"]))} · Annex: {esc(r["modality"])} · {esc(t(L, "origin_rule"))}: {esc(orule["rule"] or "-")}</div>'
+               + "".join(f"<div>• {esc(w)}</div>" for w in rule_words(orule["rule"])) + "</div>")
+            st.button("Check this code (result, documents, eligibility, invoice)", on_click=open_code, args=(r["hs8"],), type="primary", key="lib_open")
+    else:
+        note("Type a code (for example 2710) or a word (for example rice), or choose a treatment, to list tariff lines.", "info")
 
-# 7 Business hub -----------------------------------------------------
+    md("#### Origin rule finder")
+    rc = E.digits(st.text_input("HS code (at least 2 digits)", key="lib_rule", max_chars=8))
+    if len(rc) >= 2:
+        orule = E.origin_rule(rc)
+        md(f'<div class="summary"><div class="t">{esc(orule["level"])} {esc(orule["matched"])}</div><b>{esc(orule["rule"] or "-")}</b>'
+           + "".join(f"<div>• {esc(w)}</div>" for w in rule_words(orule["rule"]))
+           + (f'<div class="src">{esc(orule["note"])}</div>' if orule["note"] else "") + "</div>")
+
+# 7 Sources and help -------------------------------------------------
 with tabs[6]:
-    md("#### Shipment checklist")
-    items = (["Confirm the HS code with your customs broker", "Check the CEPA treatment of the line", "Test the origin rule and keep the cost sheet",
-              "Apply for the Certificate of Origin", "Arrange product certificates and permits", "Send documents to the importer before arrival"]
-             if KIND == "goods" else ["Find the sector and CPC code", "Check ownership and staff conditions", "Check domestic licensing law",
-                                      "Agree the mode of supply in the contract", "Plan visas and work permits", "Set up tax and foreign-exchange reporting"])
-    done = sum(st.checkbox(x, key=f"chk_{KIND}_{i}") for i, x in enumerate(items))
-    st.progress(done / len(items), text=f"{done} / {len(items)}")
-    md("#### Time limits and rules (CEPA Chapters 2 and 3)")
-    table(["Matter", "Rule"], [["Certificate of Origin validity", "12 months from issue"],
-                               ["When issued", "Before export or within 5 working days; retrospective within 12 months, marked ISSUED RETROSPECTIVELY"],
-                               ["Records", "At least 5 years"], ["Refund of excess duty", "Claim within 1 year of import"],
-                               ["Importer's reply to a verification query", "10 working days"], ["Repair or alteration", "Re-entry within 1 year free of duty, except on the addition"],
-                               ["TRQ annual allocation (into India)", "Apply by 28 February for FY 2027-28 onwards"]])
-    md("#### Portals")
-    md(" · ".join(link(u, n) for n, u in [("Trade Connect (e-CoO)", "https://trade.gov.in"), ("DGFT", "https://www.dgft.gov.in"), ("ICEGATE", "https://www.icegate.gov.in"),
-                                          ("Oman Customs", "https://www.customs.gov.om"), ("APEDA", "https://apeda.gov.in"), ("CBIC", "https://www.cbic.gov.in"), ("RBI", "https://www.rbi.org.in")]))
-
-# 8 CEPA Library -----------------------------------------------------
-with tabs[7]:
-    table(["Document", "Link"], [[esc(n), link(u, "Open")] for n, u in [
-        ("Agreement: all chapters and annexes (Department of Commerce)", E.URL["CEPA"]), ("Annex 2A: India's tariff schedule", E.URL["2A"]),
-        ("Annex 2B: Oman's tariff schedule", E.URL["2B"]), ("Chapter 3: Rules of Origin", E.URL["3"]), ("Annex 3B: Product specific rules", E.URL["3B"]),
-        ("Annex 8A: India's services commitments", E.URL["8A"]), ("Annex 8B: Oman's services commitments", E.URL["8B"])]])
-    md("#### Search the tariff schedule")
-    pre = E.digits(st.text_input("HS code starts with", key="lib_hs", max_chars=8))
-    if len(pre) >= 2:
-        sch = E.schedule(D)
-        hit = sch[sch["hs8"].str.startswith(pre)][["hs8", "description", "mfn", "modality"]]
-        st.caption(f"{len(hit):,} lines" + (" (first 500 shown)" if len(hit) > 500 else ""))
-        st.dataframe(hit.head(500).rename(columns={"hs8": "HS code", "description": "Description", "mfn": "Basic rate", "modality": "CEPA category"}), hide_index=True, width="stretch")
-    with st.expander("Annex 3B rules by chapter or code"):
-        st.dataframe(E.tables()["psr"].rename(columns={"code": "Chapter / code", "rule": "Rule", "note": "Note"}), hide_index=True, width="stretch")
-
-# 9 Sources and help -------------------------------------------------
-with tabs[8]:
-    md("#### How to use\n1. Choose the direction and goods or services.\n2. Pick from the Top 100, or type an HS code or product name.\n3. Read the result, documents and origin check in the tabs.")
+    md("#### How to use\n1. Choose the direction and goods or services.\n2. Pick from the Top 100, or type an HS code or product name.\n"
+       "3. Read the result and documents; download the Word templates.\n4. Check eligibility step by step, then prepare the invoice under Tax and invoicing.")
     md("#### Guardrails")
     table(["Rule", "How it works"], [["Rates and eligibility", "Only from fixed tables and rules in code. AI cannot change them."],
                                      ["AI search", "Turns your words into English product words. Codes come only from the schedules."],
-                                     ["AI explanation", "Dropped if it contains a figure that is not in the record."],
-                                     ["Unknown code", "No rate is shown."], ["Privacy", "No data is saved by this app. If AI is on, your typed words go to Google Gemini: do not enter client or confidential data."]])
+                                     ["Unknown code", "No rate is shown."], ["Templates and invoices", "Working drafts. Official forms come from the issuing authority."],
+                                     ["Privacy", "The app does not save what you type. If AI is on, your search words go to Google Gemini: do not enter client or confidential data."]])
     md("#### Data and limits")
     table(["Data", "Basis"], [["Oman tariff (7,872 lines)", "Annex 2B as uploaded; basic rate as on 1 April 2022"], ["India tariff (12,556 lines)", "Annex 2A; basic rate as on 1 April 2022"],
                               ["Top 100 India to Oman", "File supplied by the user, report dated 15/12/2026"], ["Top 100 Oman to India", "Carried over from the current app; not re-checked"],
                               ["Staged rates", "The annexes give the period, not the rate for each year"], ["Notification 20/2026 entries", "Carried over from the current app; confirm on CBIC"],
+                              ["Oman VAT invoice rules", "Unofficial English translation; the Arabic text prevails"],
                               ["Hindi and Arabic", "To be checked by a native speaker"], ["Data checked", E.AS_OF]])
     note("For a binding answer, ask the customs authority for an advance ruling.", "info")
 

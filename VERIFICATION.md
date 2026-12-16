@@ -10,11 +10,21 @@
 | Top 100 exports against Oman's schedule | Match on 6 digits | 94 immediate, 5 phased (B or C), 1 with no cut (bananas, 25%) |
 | Services tables | Cell by cell against the current app's tables (which were read from Annex 8A and 8B) | 0 differences |
 | Origin rules (Annex 3B) | Compared with the rules held in the current app for the 200 Top 100 items | Same rules; wording differs on 5 |
-| Code and screens | `pytest -q` | 30 tests passed |
+| Code and screens | `pytest -q` | 40 tests passed |
 | Re-check: Oman PDF read again | All 7,872 lines, HS codes and categories | No errors found (tobacco lines repeat the full rate: no cut) |
 | Re-check: India rows against the annex text | Codes, rates, treatment | Match, except the two marble lines below |
 | Top 100 imports, treatment only | Against the current app | All 100 agree |
 | India services CPC codes | Looked up in the Annex 8A text | All found |
+| Chapter 3 origin tests | Articles 3.4 (wholly obtained), 3.5 (10% de minimis, also for wholly obtained goods) and 3.6 (applies to non-originating materials) read in the official text | Art. 3.6 handling corrected |
+| India invoice particulars | CGST Rule 46 on taxinformation.cbic.gov.in, including the export endorsement | Built into the invoice check |
+| Oman invoice particulars | VAT Executive Regulations (Decision 53/2021), Articles 143 and 144; VAT Law (RD 121/2020), Article 52(1) on export zero-rating | Unofficial English translations only |
+| Word files | India invoice, Oman invoice and templates opened in LibreOffice | Layout checked |
+
+## Changes after user review (16 December 2026)
+- Value addition: impossible figures (for example non-originating materials above the price) are now rejected instead of passing.
+- Wholly obtained goods are no longer failed on the minimal-operations question (Article 3.6).
+- AI explanation removed; AI is used for search words only.
+- Documents D16, D18, D20 and D21: a non-official source link replaced with the Oman Customs requirement search; they stay "Confirm with authority".
 
 ## Error found in the current app
 Oman-to-India Top 100, rank 14 "Petroleum coke not calcined" carried HS 271320 (that is bitumen). Correct code: **271311**, which is **excluded** from concessions in Annex 2A. The current app shows it as phased with 4% duty.
@@ -30,8 +40,12 @@ Oman-to-India Top 100, rank 14 "Petroleum coke not calcined" carried HS 271320 (
 | Notification 20/2026-Customs rates | Carried over from the current app; not re-read |
 | Year-by-year rates for phased lines | The annexes give the period only; the app does not calculate them |
 | Documents marked "Confirm with authority" | Secondary source or common practice |
-| Tax statements (VAT, IGST, SWS) | Standard statutory references, not re-fetched for this build |
+| Tax statements in the duty calculator (VAT, IGST, SWS) | Standard statutory references, not re-fetched for this build |
+| Oman VAT provisions | No official English text; confirm against the Arabic original |
+| Word templates | Working sheets prepared for this tool; not forms issued by any authority |
+| Word invoice | Not an e-invoice (India Rule 48(4); Oman Decision 189/2026 phase-in) |
+| Invoice check | Tests that fields are filled and GSTIN / invoice number formats; not that the facts are correct |
 | Hindi and Arabic wording | Needs a native speaker |
-| Live AI calls | Not run here (no key). The number guard and the fallback without a key are tested |
+| Live AI calls (search words only) | Not run here (no key). The app works without a key |
 
 Annex 2B could differ from the tariff Oman applies today. Its basic rates are as on 1 April 2022.

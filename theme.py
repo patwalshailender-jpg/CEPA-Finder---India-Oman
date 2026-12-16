@@ -83,9 +83,7 @@ _TAB_PATHS = [
     '<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',                                 # goods: box
     '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',                                                         # compare: bars
     '<path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',                       # eligibility: shield
-    '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',                      # passport: document
     '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',                                     # tax: receipt
-    '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18"/>',  # hub: briefcase
     '<path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z"/><path d="M8 7h6M8 11h6"/>',                          # library: book
     '<circle cx="12" cy="12" r="9"/><path d="M12 8v.5M12 11v5"/>',                                           # help: info
 ]

@@ -1,8 +1,8 @@
 # CEPA Finder · India ⇄ Oman
 
-Check CEPA duty treatment, origin rule and documents for any HS code, and services commitments, in both directions. English, Hindi, Arabic.
+Check CEPA duty treatment, origin rule and documents for any HS code, and services commitments, in both directions. Includes an interactive origin check, Word document templates, a commercial invoice and a CEPA library. Screens in English, Hindi, Arabic; templates and invoice in English.
 
-**AI searches and explains. Rates, eligibility and documents come from fixed tables and rules.**
+**AI only searches. Rates, eligibility and documents come from fixed tables and rules.**
 
 ## Run it
 ```
@@ -19,14 +19,15 @@ streamlit run app.py
    ```
    GEMINI_API_KEY = "your-key"
    ```
-   Never commit the key. The app works fully without it, except AI search help and AI explanations.
+   Never commit the key. The app works fully without it, except AI search help (turning product words in any language into tariff words).
 
 ## Files
 | File | Purpose |
 |---|---|
-| `app.py` | Screens (9 tabs) |
+| `app.py` | Screens (7 tabs) |
 | `engine.py` | All rates, origin rules, documents, calculations. No AI, no network |
-| `ai.py` | Gemini: search words and explanation, with guardrails |
+| `ai.py` | Gemini: search words only, with guardrails |
+| `docs_word.py` | Word templates and commercial invoice |
 | `i18n.py`, `style.py`, `theme.py` | Languages and look and feel |
 | `data/` | Fixed tables |
 | `tools/build_docs.py` | Edit document rules, then run it |
@@ -34,5 +35,7 @@ streamlit run app.py
 | `tests/` | `pip install pytest` then `pytest -q` |
 | `prompts/AI_STUDIO_PROMPTS.md` | Prompts for Google AI Studio and the demo script |
 | `VERIFICATION.md` | What was checked and what was not |
+
+The templates are working sheets, not official forms. The Word invoice is not an e-invoice (IRN in India, e-invoicing in Oman).
 
 Demonstration tool. Not legal, tax or customs advice.

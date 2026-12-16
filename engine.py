@@ -224,17 +224,29 @@ def _d(x) -> Decimal:
 
 
 def value_addition(price: float, non_originating: float) -> float:
-    """Build-down method: (FOB or ex-works price - value of non-originating materials) / price."""
-    if price <= 0:
-        raise ValueError("Price must be more than zero.")
-    return float(((_d(price) - _d(non_originating)) / _d(price) * 100).quantize(Decimal("0.01"), ROUND_HALF_UP))
+    """Build-down method: (FOB or ex-works price - value of non-originating materials) / price.
+
+    Raises ValueError when the figures cannot be right.
+    """
+    p, n = _d(price), _d(non_originating)
+    if p <= 0:
+        raise ValueError("price")
+    if n < 0 or n > p:
+        raise ValueError("non_originating")
+    return float((p - n) / p * 100)
 
 
 def value_addition_build_up(price: float, originating: float, labour: float, overhead: float) -> float:
-    """Build-up method: (originating materials + direct labour + direct overhead) / price."""
-    if price <= 0:
-        raise ValueError("Price must be more than zero.")
-    return float(((_d(originating) + _d(labour) + _d(overhead)) / _d(price) * 100).quantize(Decimal("0.01"), ROUND_HALF_UP))
+    """Build-up method: (originating materials + direct labour + direct overhead) / price.
+
+    Raises ValueError when the figures cannot be right.
+    """
+    p, parts = _d(price), [_d(originating), _d(labour), _d(overhead)]
+    if p <= 0:
+        raise ValueError("price")
+    if any(x < 0 for x in parts) or sum(parts) > p:
+        raise ValueError("build_up")
+    return float(sum(parts) / p * 100)
 
 
 def check_origin(code: str, *, wholly_obtained: bool | None = None, shift_done: bool | None = None, va_percent: float | None = None,
@@ -247,7 +259,10 @@ def check_origin(code: str, *, wholly_obtained: bool | None = None, shift_done: 
         gaps.append("Direct consignment is not answered.")
     elif not direct:
         fails.append("Goods are not consigned directly and do not meet the transit conditions (Article 3.12).")
-    if minimal_only is None:
+    # Article 3.6 is about operations on non-originating materials, so it does not arise for wholly obtained goods.
+    if rule == "WO" and wholly_obtained:
+        pass
+    elif minimal_only is None:
         gaps.append("The minimal-operations question is not answered.")
     elif minimal_only:
         fails.append("Only minimal operations were carried out, which never confer origin (Article 3.6).")
@@ -320,6 +335,24 @@ def landed_oman(cif: float, duty_pct: float, vat_pct: float) -> dict:
     duty = money(c * _d(duty_pct) / 100)
     vat = money((c + duty) * _d(vat_pct) / 100)
     return {"Customs value (CIF)": money(c), "Customs duty": duty, "VAT": vat, "Landed cost": money(c + duty + vat)}
+
+
+def invoice_totals(items: list[dict], tax_rate: float, places: int = 2) -> dict:
+    """Invoice arithmetic. Each item: qty, price, discount (amount). Rounded per line; OMR uses 3 decimals."""
+    q = Decimal(1).scaleb(-places)
+    cut = lambda x: _d(x).quantize(q, ROUND_HALF_UP)  # noqa: E731
+    lines = []
+    for it in items:
+        value = cut(_d(it.get("qty") or 0) * _d(it.get("price") or 0))
+        discount = cut(it.get("discount") or 0)
+        if value < 0 or discount < 0 or discount > value:
+            raise ValueError("discount")
+        lines.append({"value": value, "discount": discount, "taxable": value - discount})
+    total = sum((x["value"] for x in lines), cut(0))
+    discount = sum((x["discount"] for x in lines), cut(0))
+    taxable = total - discount
+    tax = cut(taxable * _d(tax_rate) / 100)
+    return {"lines": lines, "value": total, "discount": discount, "taxable": taxable, "tax": tax, "total": taxable + tax}
 
 
 def ownership_check(commitment: str, planned: float) -> str:

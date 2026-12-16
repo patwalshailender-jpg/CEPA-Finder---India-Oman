@@ -154,6 +154,16 @@ def test_eligibility_rejects_materials_above_price():
     assert "cannot be more than the price" in page(at) and "10003" not in page(at)
 
 
+def test_no_second_method_when_its_threshold_would_be_zero_or_less():
+    at, k = run(code="71061000"), "IN-OM_71061000"  # CTSH + VA 3%
+    pick(at, "source", "mixed", k)
+    pick(at, "work", "made", k)
+    pick(at, "shift", "yes", k)
+    assert not [r for r in at.radio if str(r.key).startswith("e_method_")]
+    assert at.number_input(key=f"e_nom_{k}") is not None and not [c for c in at.caption if "-2%" in c.value]
+    assert [c for c in at.caption if "At least 3%" in c.value]
+
+
 def test_eligibility_works_in_hindi_and_arabic():
     for lang in ("hi", "ar"):
         at, k = run(code="10063020", lang=lang), "IN-OM_10063020"
@@ -218,3 +228,9 @@ def test_template_for_every_document():
            "exp_tax": "GSTIN", "imp_tax": "VATIN"}
     text = _words(W.templates_docx(docs, ctx))
     assert len(docs) == 11 and all(d["doc_en"] in text for d in docs) and "not the official form" in text
+
+
+def test_split_line_picker_shows_the_usual_rate():
+    at = run(direction="OM-IN", code="81126900")  # same code, different rates
+    labels = next(b for b in at.selectbox if str(b.key).startswith("line_")).options[1:]
+    assert any("5%" in x for x in labels) and any("10%" in x for x in labels)

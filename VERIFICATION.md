@@ -10,7 +10,10 @@
 | Top 100 exports against Oman's schedule | Match on 6 digits | 94 immediate, 5 phased (B or C), 1 with no cut (bananas, 25%) |
 | Services tables | Cell by cell against the current app's tables (which were read from Annex 8A and 8B) | 0 differences |
 | Origin rules (Annex 3B) | Compared with the rules held in the current app for the 200 Top 100 items | Same rules; wording differs on 5 |
-| Code and screens | `pytest -q` | 46 tests passed |
+| Code and screens | `pytest -q` | 48 tests passed |
+| Screen stress test | Top 100 both directions and every service sector, in 3 languages | 1,152 screen runs, no errors |
+| Coverage against official figures | PIB states 98.08% (Oman offer) and 77.79% of 12,556 lines (India offer) | Both tables reproduce them |
+| Source links | All web links in the app fetched on 16 December 2026 | All responded; a few returned no readable text |
 | Eligibility questions | Articles 3.3, 3.5, 3.6, 3.7 (cumulation) and 3.12 read in the official Chapter 3 text | Wording follows the text |
 | Re-check: Oman PDF read again | All 7,872 lines, HS codes and categories | No errors found (tobacco lines repeat the full rate: no cut) |
 | Re-check: India rows against the annex text | Codes, rates, treatment | Match, except the two marble lines below |
@@ -27,6 +30,8 @@
 - AI explanation removed; AI is used for search words only.
 - Check eligibility rebuilt as plain questions with a yes or no result.
 - Wholly obtained goods now qualify whatever the product-specific rule (Article 3.3(a)); goods traded unchanged never qualify.
+- Value addition: the second method is no longer offered where its threshold would be zero or less (rules with VA 5% or lower).
+- Split tariff lines: the line picker now shows the basic rate.
 - Documents D16, D18, D20 and D21: a non-official source link replaced with the Oman Customs requirement search; they stay "Confirm with authority".
 
 ## Error found in the current app
@@ -37,7 +42,8 @@ Oman-to-India Top 100, rank 14 "Petroleum coke not calcined" carried HS 271320 (
 |---|---|
 | India tariff text (Annex 2A) | Read from one text copy; no second reading of the PDF |
 | Marble 68022120 and 68022190 | No treatment printed beside them; taken from 68022110, whose note mentions three lines |
-| 164 India codes listed twice | Basic rates differ, treatment is the same; choose the line in the app |
+| 164 India codes repeated (614 lines) | Basic rates differ, treatment is the same; choose the line in the app |
+| India tariff source file | The Annex 2A link on the Commerce CEPA page returned "not found" to the fetch tools. The app uses another copy on commerce.gov.in; line count and 77.79% match, but the two were not compared line by line |
 | Services commitment wording | Not compared with Annex 8A and 8B |
 | Oman-to-India Top 100 ranking and values | Carried over; upload a TradeStat import file to rebuild it |
 | Notification 20/2026-Customs rates | Carried over from the current app; not re-read |

@@ -221,7 +221,7 @@ with st.container(key="cmdbar"):
             else:
                 by_no = {l["sno"]: l for l in A["lines"]}
                 pick = choice(st.selectbox, f"{t(L, 'line')} ({len(by_no)})", [""] + list(by_no),
-                              lambda n: t(L, "all_lines") if not n else f"{by_no[n]['hs8']} · {by_no[n]['description'][:90]} · {by_no[n]['modality'][:40]}",
+                              lambda n: t(L, "all_lines") if not n else f"{by_no[n]['hs8']} · {rate(by_no[n]['mfn_text'])} · {by_no[n]['description'][:90]} · {by_no[n]['modality'][:40]}",
                               f"line_{D}_{S.code}")
                 LINE = PICKED = by_no.get(pick)
     else:
@@ -573,7 +573,8 @@ def eligibility(code: str, rule: str, line: dict | None) -> None:
 def va_step(n: int, k: str, code: str, required: float, fill) -> tuple[float | None, str]:
     """The value addition question. Returns (value addition or None, method)."""
     mkey = f"e_method_{k}"
-    method = S.get(mkey, "down")
+    methods = ["down", "up"] if required > 5 else ["down"]  # the build-up threshold is five points lower, so 5% or less leaves none
+    method = S.get(mkey, "down") if len(methods) > 1 else "down"
     price = S.get(f"e_price_{k}")
     threshold = required - 5 if method == "up" else required
     va, error = None, None
@@ -590,7 +591,8 @@ def va_step(n: int, k: str, code: str, required: float, fill) -> tuple[float | N
     with st.container(border=True, key=f"step_{state}_va_{k}"):
         md(f"**{n}. {esc(fill('q_va'))}**")
         st.caption(fill("c_va", x=f"{threshold:g}"))
-        choice(st.radio, fill("q_figures"), ["down", "up"], lambda m: fill(f"a_method_{m}"), mkey, horizontal=True)
+        if len(methods) > 1:
+            choice(st.radio, fill("q_figures"), methods, lambda m: fill(f"a_method_{m}"), mkey, horizontal=True)
         if code.startswith("71"):
             st.caption("Chapter 71: value addition must be worked on the FOB value (Annex 3B).")
         st.number_input(t(L, "price"), min_value=0.0, value=None, key=f"e_price_{k}")

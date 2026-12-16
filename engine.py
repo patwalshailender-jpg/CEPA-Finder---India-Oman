@@ -251,18 +251,24 @@ def value_addition_build_up(price: float, originating: float, labour: float, ove
 
 def check_origin(code: str, *, wholly_obtained: bool | None = None, shift_done: bool | None = None, va_percent: float | None = None,
                  method: str = "down", not_shifted_share: float | None = None, direct: bool | None = None,
-                 minimal_only: bool | None = None) -> dict:
+                 minimal_only: bool | None = None, traded_only: bool | None = None) -> dict:
     """Returns {'result': 'pass' | 'fail' | 'incomplete' | 'manual', 'reasons': [...]} against Annex 3B and Chapter 3."""
     rule = origin_rule(code)["rule"]
     fails, gaps, oks = [], [], []
+    if traded_only:
+        return {"result": "fail", "rule": rule,
+                "reasons": ["Goods bought from outside India and Oman and shipped on as they are do not originate (Article 3.3)."]}
     if direct is None:
         gaps.append("Direct consignment is not answered.")
     elif not direct:
         fails.append("Goods are not consigned directly and do not meet the transit conditions (Article 3.12).")
-    # Article 3.6 is about operations on non-originating materials, so it does not arise for wholly obtained goods.
-    if rule == "WO" and wholly_obtained:
-        pass
-    elif minimal_only is None:
+    # Article 3.3(a): wholly obtained goods originate whatever the product rule, so no other test arises for them.
+    if wholly_obtained:
+        if direct is None:
+            return {"result": "incomplete", "rule": rule, "reasons": gaps}
+        ok = ["Wholly obtained or produced in the exporting country (Article 3.3(a) and 3.4)."]
+        return {"result": "fail" if fails else "pass", "rule": rule, "reasons": fails or ok}
+    if minimal_only is None:
         gaps.append("The minimal-operations question is not answered.")
     elif minimal_only:
         fails.append("Only minimal operations were carried out, which never confer origin (Article 3.6).")
@@ -274,8 +280,6 @@ def check_origin(code: str, *, wholly_obtained: bool | None = None, shift_done: 
     if rule == "WO":
         if wholly_obtained is None:
             gaps.append("Say whether the goods are wholly obtained.")
-        elif wholly_obtained:
-            oks.append("Wholly obtained in the exporting country.")
         elif not_shifted_share is not None and not_shifted_share <= 10:
             oks.append("Non-originating content is within the 10% de minimis allowed for wholly obtained goods.")
         else:

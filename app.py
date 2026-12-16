@@ -448,101 +448,130 @@ def rule_words(rule: str) -> list[str]:
     return out
 
 
-def eligibility(code: str, rule: str) -> None:
+def eligibility(code: str, rule: str, line: dict | None) -> None:
+    """A short guided check: one plain question at a time, then a clear yes or no."""
     k = f"{D}_{code}"
+    india, oman = (x.title() for x in theme.COUNTRY[L])
+    origin, dest = (india, oman) if D == E.IN_OM else (oman, india)
+    fill = lambda key, **kw: t(L, key).format(o=origin, d=dest, hs2=code[:2], hs4=code[:4], hs6=code[:6], **kw)  # noqa: E731
     manual = bool(rule != "WO" and (not rule or re.search(r"See Annex|Melt and pour| to | or ", rule)))
-    md(f"#### {t(L, 'elig_title')}")
-    note(t(L, "elig_what"), "info")
-    md(f'<div class="summary"><div class="t">{esc(t(L, "rule_for"))} · {esc(t(L, "hs"))} {esc(code)} · {esc(rule or "-")}</div>'
-       + "".join(f"<div>• {esc(w)}</div>" for w in rule_words(rule)) + "</div>")
+    shift = None if manual else re.search(r"\b(CC|CTH|CTSH)\b", rule)
+    need = None if manual else re.search(r"VA\s*([\d.]+)%", rule)
 
-    val = {None: None, "y": True, "n": False}
-    ans = lambda name: val[S.get(f"{name}_{k}")]  # noqa: E731
-    wo, shift = ans("e_wo") if rule == "WO" else None, ans("e_shift")
-    shift_test = bool(re.search(r"\b(CC|CTH|CTSH)\b", rule)) and not manual
-    need = re.search(r"VA\s*([\d.]+)%", rule) if not manual else None
+    md(f"#### {esc(fill('el_title'))}")
+    note(fill("el_intro"), "info")
+    if line and line["category"] in ("none", "prohibited"):
+        note(f"{fill('el_no_cut')} {treatment(line)}", "bad")
 
-    steps = ["direct"] + (["wo"] if rule == "WO" else []) + ([] if wo else ["process"]) + (["shift"] if shift_test else [])
-    if (rule == "WO" and wo is False) or (shift_test and shift is False):
-        steps.append("share")
-    if need:
-        steps.append("va")
+    count = [0]
 
-    args: dict = {}
-    bar = st.empty()
-    done = 0
-
-    def yes_no(name: str, label: str) -> None:
-        key = f"{name}_{k}"
-        wkey = f"{key}__{L}"
+    def question(name: str, options: list[str]) -> str | None:
+        """One question card. Returns the answer, or None while it is open."""
+        key, wkey = f"e_{name}_{k}", f"e_{name}_{k}__{L}"
         S.setdefault(key, None)
         S[wkey] = S[key]
 
         def keep() -> None:
             S[key] = S[wkey]
 
-        st.radio(label, ["y", "n"], index=None, format_func=lambda v: t(L, "yes" if v == "y" else "no"), key=wkey, on_change=keep,
-                 horizontal=True, label_visibility="collapsed")
+        count[0] += 1
+        with st.container(border=True, key=f"step_{'ok' if S[key] else 'wait'}_{name}_{k}"):
+            md(f"**{count[0]}. {esc(fill(f'q_{name}'))}**")
+            if name == "shift":
+                st.caption(fill(f"h_{shift.group(1).lower()}"))
+            st.radio(fill(f"q_{name}"), options, index=None, key=wkey, on_change=keep, label_visibility="collapsed",
+                     format_func=lambda v: fill(f"a_{name}_{v}"), captions=[fill(f"c_{name}_{v}") for v in options])
+        return S[key]
 
-    def card(i: int, name: str, state: str, question: str, why: str):
-        icon = {"ok": "✅", "no": "❌", "wait": "⬜"}[state]
-        box = st.container(border=True, key=f"step_{state}_{name}_{k}")
-        box.markdown(f"**{icon} {t(L, 'step')} {i}. {question}**")
-        box.caption(why)
-        return box
-
-    for i, step in enumerate(steps, 1):
-        if step in ("direct", "process", "wo", "shift"):
-            name = {"direct": "e_direct", "process": "e_process", "wo": "e_wo", "shift": "e_shift"}[step]
-            q = {"direct": "q_direct", "process": "q_process", "wo": "q_wo", "shift": "q_shift"}[step]
-            a = ans(name)
-            share = S.get(f"e_share_{k}")
-            forgiven = a is False and step in ("wo", "shift") and share is not None and share <= 10
-            state = "wait" if a is None else "ok" if a or forgiven else "no"
-            with card(i, step, state, t(L, q), t(L, "why_" + step)):
-                yes_no(name, t(L, q))
-            done += a is not None
-        elif step == "share":
-            share = S.get(f"e_share_{k}")
-            state = "wait" if share is None else "ok" if share <= 10 else "no"
-            with card(i, step, state, t(L, "q_share"), t(L, "why_share")):
-                st.number_input(t(L, "q_share"), min_value=0.0, max_value=100.0, value=None, key=f"e_share_{k}", label_visibility="collapsed")
-            args["not_shifted_share"] = S.get(f"e_share_{k}")
-            done += args["not_shifted_share"] is not None
-        else:
-            placeholder = st.empty()
-            with placeholder.container():
-                va, error, method, required = va_step(i, k, code, float(need.group(1)))
-            if va is not None:
+    def flow() -> tuple[dict, bool]:
+        """Ask only what still matters. Returns (arguments for the engine, whether every needed answer is in)."""
+        source = question("source", ["all", "mixed", "resold"])
+        if source is None:
+            return {}, False
+        if source == "resold":
+            return {"traded_only": True}, True
+        args: dict = {}
+        if source == "mixed":
+            work = question("work", ["made", "simple"])
+            if work is None:
+                return args, False
+            if work == "simple":
+                return {"minimal_only": True, "wholly_obtained": False, "direct": True}, True
+            args = {"minimal_only": False, "wholly_obtained": False}
+            test = "wo" if rule == "WO" else "shift" if shift else None
+            if test:
+                changed = None
+                if test == "shift":
+                    changed = question("shift", ["yes", "no"])
+                    if changed is None:
+                        return args, False
+                    args["shift_done"] = changed == "yes"
+                if test == "wo" or changed == "no":
+                    count[0] += 1
+                    skey = f"e_share_{k}"
+                    with st.container(border=True, key=f"step_{'wait' if S.get(skey) is None else 'ok'}_share_{k}"):
+                        md(f"**{count[0]}. {esc(fill('q_share' if test == 'shift' else 'q_share_wo'))}**")
+                        st.caption(fill("c_share"))
+                        st.number_input(fill("q_share"), min_value=0.0, max_value=100.0, value=None, key=skey, label_visibility="collapsed")
+                    if S.get(skey) is None:
+                        return args, False
+                    args["not_shifted_share"] = S[skey]
+                    if S[skey] > 10:
+                        return {**args, "direct": True}, True
+            if need:
+                count[0] += 1
+                va, method = va_step(count[0], k, code, float(need.group(1)), fill)
+                args["method"] = method
+                if va is None:
+                    return args, False
                 args["va_percent"] = va
-                done += 1
-            args["method"] = method
+                if va + 1e-9 < float(need.group(1)) - (5 if method == "up" else 0):
+                    return {**args, "direct": True}, True
+        else:
+            args = {"wholly_obtained": True}
+        ship = question("ship", ["direct", "transit", "other"])
+        if ship is None:
+            return args, False
+        args["direct"] = ship != "other"
+        return args, True
 
-    if wo is not None:
-        args["wholly_obtained"] = wo
-    if shift is not None and shift_test:
-        args["shift_done"] = shift
-    args["direct"] = ans("e_direct")
-    process = ans("e_process")
-    args["minimal_only"] = None if process is None else not process
-
-    bar.progress(done / len(steps), text=t(L, "progress").format(a=done, b=len(steps)))
-    result = E.check_origin(code, **args)
-    S[f"elig_{k}"] = result
-    kind = result["result"]
-    icon = {"pass": "✅", "fail": "❌", "incomplete": "⏳", "manual": "⚠️"}[kind]
-    reasons = "".join(f"<li>{esc(r)}</li>" for r in result["reasons"])
-    md(f'<div class="verdict {kind}"><h3>{icon} {esc(t(L, kind))}</h3><ul>{reasons}</ul><b>{esc(t(L, "next_" + kind))}</b></div>')
+    args, complete = flow()
 
     def restart() -> None:
         for key in [x for x in S if str(x).startswith("e_") and f"_{k}" in str(x)]:
             del S[key]
 
-    st.button(t(L, "restart"), on_click=restart, key=f"restart_{k}")
+    if not complete:
+        st.caption(fill("el_wait"))
+    else:
+        result = E.check_origin(code, **args)
+        S[f"elig_{k}"] = result
+        kind = result["result"]
+        usual = rate(line["mfn_text"]) if line else ""
+        cut = line is not None and line["category"] == "free" and (line["mfn"] or 0) > 0
+        if kind == "pass":
+            head = f"✅ {fill('r_yes')}"
+            sub = fill("r_yes_rate", a=cepa_text(line), b=usual) if cut else fill("r_yes_plain")
+            steps = [fill("n_coo"), fill("n_ship"), fill("n_keep")]
+        elif kind == "fail":
+            head = f"❌ {fill('r_no')}"
+            sub = fill("r_no_rate", b=usual) if line and line["mfn_text"] else fill("r_no_plain")
+            steps = []
+        else:
+            head, sub, steps = f"⚠️ {fill('r_check')}", fill("r_check_sub"), []
+        reasons = "".join(f"<li>{esc(r)}</li>" for r in result["reasons"])
+        after = f"<b>{esc(fill('n_title'))}</b><ol>{''.join(f'<li>{esc(x)}</li>' for x in steps)}</ol>" if steps else ""
+        md(f'<div class="verdict {kind}"><h3>{esc(head)}</h3><p style="font-size:1.05rem">{esc(sub)}</p><ul>{reasons}</ul>{after}</div>')
+    if any(S.get(f"e_{n}_{k}") for n in ("source", "work", "shift", "ship")):
+        st.button(t(L, "restart"), on_click=restart, key=f"restart_{k}")
+    with st.expander(fill("el_rule")):
+        md(f"**{esc(t(L, 'hs'))} {esc(code)}: {esc(rule or '-')}**")
+        for w in rule_words(rule):
+            st.markdown(f"- {w}")
 
 
-def va_step(i: int, k: str, code: str, required: float):
-    """The value addition step. Returns (value addition or None, error key or None, method, threshold)."""
+def va_step(n: int, k: str, code: str, required: float, fill) -> tuple[float | None, str]:
+    """The value addition question. Returns (value addition or None, method)."""
     mkey = f"e_method_{k}"
     method = S.get(mkey, "down")
     price = S.get(f"e_price_{k}")
@@ -552,17 +581,16 @@ def va_step(i: int, k: str, code: str, required: float):
         if method == "down" and price is not None and S.get(f"e_nom_{k}") is not None:
             va = E.value_addition(price, S[f"e_nom_{k}"])
         elif method == "up":
-            parts = [S.get(f"e_{n}_{k}") for n in ("om", "labour", "overhead")]
+            parts = [S.get(f"e_{x}_{k}") for x in ("om", "labour", "overhead")]
             if price is not None and all(p is not None for p in parts):
                 va = E.value_addition_build_up(price, *parts)
     except ValueError as exc:
         error = f"err_{'nom' if str(exc) == 'non_originating' else exc}"
     state = "no" if error else "wait" if va is None else "ok" if va + 1e-9 >= threshold else "no"
-    icon = {"ok": "✅", "no": "❌", "wait": "⬜"}[state]
     with st.container(border=True, key=f"step_{state}_va_{k}"):
-        md(f"**{icon} {t(L, 'step')} {i}. {t(L, 'va')} (≥ {threshold:g}%)**")
-        st.caption(t(L, "why_va"))
-        choice(st.radio, t(L, "method"), ["down", "up"], lambda m: t(L, m), mkey, horizontal=True)
+        md(f"**{n}. {esc(fill('q_va'))}**")
+        st.caption(fill("c_va", x=f"{threshold:g}"))
+        choice(st.radio, fill("q_figures"), ["down", "up"], lambda m: fill(f"a_method_{m}"), mkey, horizontal=True)
         if code.startswith("71"):
             st.caption("Chapter 71: value addition must be worked on the FOB value (Annex 3B).")
         st.number_input(t(L, "price"), min_value=0.0, value=None, key=f"e_price_{k}")
@@ -570,13 +598,13 @@ def va_step(i: int, k: str, code: str, required: float):
             st.number_input(t(L, "nom"), min_value=0.0, value=None, key=f"e_nom_{k}")
         else:
             cols = st.columns(3)
-            for c, n in zip(cols, ("om", "labour", "overhead")):
-                c.number_input(t(L, n), min_value=0.0, value=None, key=f"e_{n}_{k}")
+            for c, x in zip(cols, ("om", "labour", "overhead")):
+                c.number_input(t(L, x), min_value=0.0, value=None, key=f"e_{x}_{k}")
         if error:
             note(t(L, error), "bad")
         elif va is not None:
-            st.progress(min(va / 100, 1.0), text=f"{t(L, 'va')}: {va:.2f}% · ≥ {threshold:g}%")
-    return va, error, method, threshold
+            st.progress(min(va / 100, 1.0), text=fill("va_now", a=f"{va:.2f}", x=f"{threshold:g}"))
+    return va, method
 
 
 with tabs[3]:
@@ -600,7 +628,7 @@ with tabs[3]:
     elif not (A and A["found"]):
         no_item()
     else:
-        eligibility(A["code"], A["rule"]["rule"])
+        eligibility(A["code"], A["rule"]["rule"], LINE)
         source_line("CEPA Chapter 3 and Annex 3B", E.URL["3B"])
         st.caption("A screening check only. The issuing authority decides origin and issues the certificate.")
 

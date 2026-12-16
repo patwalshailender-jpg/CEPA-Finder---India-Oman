@@ -104,8 +104,36 @@ def test_services_tables_equal_the_source_values():
     assert E.services(E.IN_OM).iloc[0]["mode1"] == "None"
 
 
-def test_ai_number_guard():
-    import ai
-    assert ai.grounded("The rate is 0% from 2026", "rate 0 from 1 June 2026")
-    assert not ai.grounded("The rate is 4%", "rate 5")
-    assert not ai.grounded("दर ४%", "rate 5")
+def test_value_addition_rejects_impossible_figures():
+    with pytest.raises(ValueError):
+        E.value_addition(100, 101)
+    with pytest.raises(ValueError):
+        E.value_addition_build_up(100000, 10000000, 1000, 1000)
+    with pytest.raises(ValueError):
+        E.value_addition(0, 0)
+
+
+def test_wholly_obtained_goods_need_no_minimal_operations_answer():
+    assert E.check_origin("10063020", wholly_obtained=True, direct=True)["result"] == "pass"
+    assert E.check_origin("10063020", wholly_obtained=True, direct=True, minimal_only=True)["result"] == "pass"
+    assert E.check_origin("10063020", wholly_obtained=False, not_shifted_share=5, direct=True, minimal_only=True)["result"] == "fail"
+
+
+def test_invoice_totals():
+    items = [{"qty": 3, "price": 33.335, "discount": 0}, {"qty": 2, "price": 50, "discount": 10}]
+    r = E.invoice_totals(items, 18)
+    assert (str(r["value"]), str(r["taxable"]), str(r["tax"]), str(r["total"])) == ("200.01", "190.01", "34.20", "224.21")
+    assert str(E.invoice_totals([{"qty": 1, "price": 1.2345, "discount": 0}], 5, 3)["total"]) == "1.297"
+    with pytest.raises(ValueError):
+        E.invoice_totals([{"qty": 1, "price": 5, "discount": 6}], 0)
+
+
+def test_wholly_obtained_qualifies_whatever_the_product_rule():
+    for code in ("69072100", "72081000", "271012"):
+        assert E.check_origin(code, wholly_obtained=True, direct=True)["result"] == "pass", code
+    assert E.check_origin("69072100", wholly_obtained=True, direct=False)["result"] == "fail"
+    assert E.check_origin("69072100", wholly_obtained=True)["result"] == "incomplete"
+
+
+def test_goods_traded_unchanged_never_qualify():
+    assert E.check_origin("10063020", traded_only=True)["result"] == "fail"

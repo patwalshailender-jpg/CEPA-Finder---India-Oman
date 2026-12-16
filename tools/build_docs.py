@@ -12,6 +12,7 @@ from pathlib import Path
 URL_8A = "https://www.commerce.gov.in/wp-content/uploads/2025/12/20.-ANNEX-8A-Schedule-of-Specific-Commitments-of-India-on-Trade-in-Services.pdf"
 OUT = Path(__file__).resolve().parents[1] / "data" / "documents.csv"
 
+OMREQ = "https://customs.gov.om/en/search-import-and-export-requirements/"
 CH3 = "https://www.commerce.gov.in/files/2025-12/7.-Chapter-3-Rules-Of-Origin.pdf"
 FTP = "https://content.dgft.gov.in/Website/Chapter_2_Revised_FTP_v1.2.2.pdf"
 TN06 = "https://content.dgft.gov.in/Website/dgftprod/84d3046a-9902-41dc-b165-968ecefea6e7/tn%203%20%281%29.pdf"
@@ -21,7 +22,6 @@ NSWS = "https://www.nsws.gov.in/portal/approval-details/ministry-of-commerce-and
 RCAC = "https://apeda.gov.in/FAQs_Related_RCAC"
 EIC = "https://www.commerce.gov.in/files/2025-12/12.-Annex-4A-Export-Inspection-Council-Certification.pdf"
 HALAL = "https://www.commerce.gov.in/files/2025-12/15.-Annex-5B-Mutual-Recognition-of-Halal-Certification.pdf"
-USG = "https://www.trade.gov/country-commercial-guides/oman-import-requirements-documentation"
 PQ = "https://ppqs.gov.in/divisions/plant-quarantine/import-export-procedure"
 MOH = "https://moh.gov.om/en/services/businesses/drug-safety-center/request-for-registration-of-pharmaceutical-product"
 PIB = "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2267513"
@@ -33,7 +33,6 @@ SIMS = "https://sims.steel.gov.in/"
 NFM = "https://content.dgft.gov.in/Website/dgftprod/449397ee-ca25-4243-a1ab-d87b49e6d347/english_0005.pdf"
 CIMS = "http://imports.coal.gov.in/CIMS/public/home"
 ITCHS = "https://www.dgft.gov.in/CP?opt=itchs-import-export"
-OMREQ = "https://customs.gov.om/en/search-import-and-export-requirements/"
 
 FOOD = "02 03 04 07 08 09 10 11 15 16 17 18 19 20 21 22"
 rows: list[dict] = []
@@ -84,18 +83,18 @@ add("IN-OM", "03 1604 1605 0401 0402 0403 0404 0405 0406 0407 0408 0409 0207 160
 add("IN-OM", "02 16 1501 1502", "export", "Halal certificate from an accredited Halal Certification Body", "मान्यता प्राप्त निकाय से हलाल प्रमाणपत्र",
     "شهادة حلال من جهة اعتماد معتمدة", "Accredited Halal body (India: APEDA is competent authority)", "Mutual recognition under Annex 5B. Oman requires halal certificates for meat.", "official", HALAL)
 add("IN-OM", "01 02 03 04 16 23", "import", "Oman import permit and veterinary / health certificate", "ओमान आयात परमिट और पशु-चिकित्सा/स्वास्थ्य प्रमाणपत्र",
-    "تصريح استيراد وشهادة صحية بيطرية", "MAFWR Oman; Indian veterinary authority", "For live animals, meat, eggs, dairy, fish and feeds.", "confirm", USG)
+    "تصريح استيراد وشهادة صحية بيطرية", "MAFWR Oman; Indian veterinary authority", "For live animals, meat, eggs, dairy, fish and feeds.", "confirm", OMREQ)
 add("IN-OM", "06 07 08 10 12", "export", "Phytosanitary Certificate (and Oman prior permission for plants and seeds)", "पादप-स्वच्छता प्रमाणपत्र (पौधे/बीज हेतु ओमान की पूर्व अनुमति)",
     "شهادة الصحة النباتية (وإذن مسبق للنباتات والبذور)", "Plant Quarantine India (PQMS)", "Apply online well before shipment.", "official", PQ)
 add("IN-OM", FOOD, "import", "Food safety check and labelling in Arabic (or Arabic and English)", "खाद्य सुरक्षा जाँच और अरबी (या अरबी-अंग्रेज़ी) लेबल",
-    "فحص سلامة الغذاء ووضع بطاقة بالعربية (أو العربية والإنجليزية)", "Food Safety and Quality Centre, Oman", "Imports are assessed against GCC and Codex standards.", "confirm", USG)
+    "فحص سلامة الغذاء ووضع بطاقة بالعربية (أو العربية والإنجليزية)", "Food Safety and Quality Centre, Oman", "Imports are assessed against GCC and Codex standards.", "confirm", OMREQ)
 add("IN-OM", "30", "import", "Ministry of Health (Drug Safety Center) product registration / marketing authorisation", "ओमान स्वास्थ्य मंत्रालय (ड्रग सेफ्टी सेंटर) पंजीकरण",
     "تسجيل المستحضر لدى مركز سلامة الدواء بوزارة الصحة", "MoH Oman, usually via a local agent",
     "eCTD dossier. CEPA: 90-day authorisation without inspection for products approved by USFDA, EMA, UK MHRA or TGA.", "official", MOH)
 add("IN-OM", "33", "import", "Conformity certificate and labelling for cosmetics / personal care", "सौंदर्य प्रसाधन हेतु अनुरूपता प्रमाणपत्र और लेबल",
-    "شهادة مطابقة وبطاقة بيان لمستحضرات التجميل", "Third-party conformity body (GSO 1943)", "", "confirm", USG)
+    "شهادة مطابقة وبطاقة بيان لمستحضرات التجميل", "Third-party conformity body (GSO 1943)", "", "confirm", OMREQ)
 add("IN-OM", "2203 2204 2205 2206 2207 2208 93 36", "import", "Special licence (alcohol, arms, ammunition, explosives)", "विशेष लाइसेंस (मदिरा, शस्त्र, विस्फोटक)",
-    "ترخيص خاص (كحول، أسلحة، متفجرات)", "Competent authority, Oman", "", "confirm", USG)
+    "ترخيص خاص (كحول، أسلحة، متفجرات)", "Competent authority, Oman", "", "confirm", OMREQ)
 add("IN-OM", "28 29 36 38", "import", "Chemical permit where the chemical is controlled; give CAS / hazard codes", "नियंत्रित रसायन हेतु परमिट; खतरा कोड दें",
     "تصريح كيماويات للمواد المقيدة مع رموز الخطورة", "Oman authorities via Bayan", "", "confirm", OMREQ)
 add("IN-OM", "1701", "export", "Check India's sugar export policy before contracting", "अनुबंध से पहले भारत की चीनी निर्यात नीति जाँचें", "تحقق من سياسة تصدير السكر في الهند",

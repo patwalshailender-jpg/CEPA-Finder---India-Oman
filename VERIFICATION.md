@@ -10,7 +10,8 @@
 | Top 100 exports against Oman's schedule | Match on 6 digits | 94 immediate, 5 phased (B or C), 1 with no cut (bananas, 25%) |
 | Services tables | Cell by cell against the current app's tables (which were read from Annex 8A and 8B) | 0 differences |
 | Origin rules (Annex 3B) | Compared with the rules held in the current app for the 200 Top 100 items | Same rules; wording differs on 5 |
-| Code and screens | `pytest -q` | 40 tests passed |
+| Code and screens | `pytest -q` | 46 tests passed |
+| Eligibility questions | Articles 3.3, 3.5, 3.6, 3.7 (cumulation) and 3.12 read in the official Chapter 3 text | Wording follows the text |
 | Re-check: Oman PDF read again | All 7,872 lines, HS codes and categories | No errors found (tobacco lines repeat the full rate: no cut) |
 | Re-check: India rows against the annex text | Codes, rates, treatment | Match, except the two marble lines below |
 | Top 100 imports, treatment only | Against the current app | All 100 agree |
@@ -24,6 +25,8 @@
 - Value addition: impossible figures (for example non-originating materials above the price) are now rejected instead of passing.
 - Wholly obtained goods are no longer failed on the minimal-operations question (Article 3.6).
 - AI explanation removed; AI is used for search words only.
+- Check eligibility rebuilt as plain questions with a yes or no result.
+- Wholly obtained goods now qualify whatever the product-specific rule (Article 3.3(a)); goods traded unchanged never qualify.
 - Documents D16, D18, D20 and D21: a non-official source link replaced with the Oman Customs requirement search; they stay "Confirm with authority".
 
 ## Error found in the current app

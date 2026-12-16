@@ -11,6 +11,10 @@
 | Services tables | Cell by cell against the current app's tables (which were read from Annex 8A and 8B) | 0 differences |
 | Origin rules (Annex 3B) | Compared with the rules held in the current app for the 200 Top 100 items | Same rules; wording differs on 5 |
 | Code and screens | `pytest -q` | 30 tests passed |
+| Re-check: Oman PDF read again | All 7,872 lines, HS codes and categories | No errors found (tobacco lines repeat the full rate: no cut) |
+| Re-check: India rows against the annex text | Codes, rates, treatment | Match, except the two marble lines below |
+| Top 100 imports, treatment only | Against the current app | All 100 agree |
+| India services CPC codes | Looked up in the Annex 8A text | All found |
 
 ## Error found in the current app
 Oman-to-India Top 100, rank 14 "Petroleum coke not calcined" carried HS 271320 (that is bitumen). Correct code: **271311**, which is **excluded** from concessions in Annex 2A. The current app shows it as phased with 4% duty.
@@ -18,6 +22,10 @@ Oman-to-India Top 100, rank 14 "Petroleum coke not calcined" carried HS 271320 (
 ## Not verified — confirm before you rely on it
 | Item | Why |
 |---|---|
+| India tariff text (Annex 2A) | Read from one text copy; no second reading of the PDF |
+| Marble 68022120 and 68022190 | No treatment printed beside them; taken from 68022110, whose note mentions three lines |
+| 164 India codes listed twice | Basic rates differ, treatment is the same; choose the line in the app |
+| Services commitment wording | Not compared with Annex 8A and 8B |
 | Oman-to-India Top 100 ranking and values | Carried over; upload a TradeStat import file to rebuild it |
 | Notification 20/2026-Customs rates | Carried over from the current app; not re-read |
 | Year-by-year rates for phased lines | The annexes give the period only; the app does not calculate them |

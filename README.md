@@ -12,7 +12,7 @@ streamlit run app.py
 
 ## Put it on GitHub and Streamlit Cloud
 1. github.com → **New repository** (for example `cepa-finder-v2`). Keep your current app repository unchanged.
-2. **Add file → Upload files** → drag everything inside the unzipped `cepa_finder` folder (folders included) → **Commit**.
+2. **Add file → Upload files** → open the unzipped `cepa_finder` folder, select everything and **drag** it onto the page (the "choose your files" button skips folders) → **Commit**. Check that `data/` appears in the file list.
 3. If `.streamlit` did not upload: **Add file → Create new file** → name it `.streamlit/config.toml` → paste the content.
 4. share.streamlit.io → **Create app** → choose the repository, branch `main`, file `app.py`.
 5. Optional AI: get a key at aistudio.google.com (**Get API key**). In Streamlit: **App settings → Secrets**:

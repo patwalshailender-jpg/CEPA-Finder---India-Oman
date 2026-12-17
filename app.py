@@ -9,7 +9,6 @@ import datetime as dt
 import html
 import re
 
-import altair as alt
 import pandas as pd
 import streamlit as st
 
@@ -21,19 +20,7 @@ from i18n import IDX, LANGS, T, t
 from style import CSS, LOGO, RTL_CSS
 
 st.set_page_config(page_title="CEPA Finder · India-Oman", layout="wide", initial_sidebar_state="collapsed")
-st.markdown(CSS, unsafe_allow_html=True)
-st.markdown(theme.CSS_V2, unsafe_allow_html=True)
-st.markdown("""<style>.tbl{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:.9rem;margin:4px 0 12px 0}
-.tbl th{background:#0B1F3A;color:#fff;text-align:start;padding:8px 10px;font-size:.78rem}.tbl td{padding:8px 10px;border-top:1px solid var(--line);vertical-align:top}
-.tbl tr:nth-child(even) td{background:#F8FAFC}span.tag{display:inline-block;border-radius:999px;padding:2px 9px;font-size:.72rem;font-weight:700;white-space:nowrap}
-[data-testid="stHeaderActionElements"]{display:none}.stTabs [data-testid="stTab"]{padding:9px 11px !important}
-span.tag.o{background:#DCFCE7;color:#166534}span.tag.c{background:#FEF3C7;color:#92400E}.wrap{overflow-x:auto}
-[class*="st-key-doc_"],[class*="st-key-libcard_"],[class*="st-key-step_"],[class*="st-key-party_"]{background:#fff;box-shadow:0 3px 10px rgba(18,50,92,.05)}
-[class*="st-key-libcard_"]{min-height:215px}[class*="st-key-libcard_"]:hover{box-shadow:0 12px 26px rgba(18,50,92,.13);transform:translateY(-2px);transition:all .18s ease}
-[class*="st-key-step_ok"]{border-left:5px solid #15803D !important}[class*="st-key-step_no"]{border-left:5px solid #B91C1C !important}[class*="st-key-step_wait"]{border-left:5px solid #94A3B8 !important}
-.verdict{border-radius:16px;padding:16px 20px;margin:10px 0;border:2px solid}.verdict h3{margin:0 0 6px 0}.verdict ul{margin:6px 0}
-.verdict.pass{background:#F0FDF4;border-color:#15803D}.verdict.fail{background:#FEF2F2;border-color:#B91C1C}.verdict.incomplete{background:#F8FAFC;border-color:#94A3B8}.verdict.manual{background:#FFFBEB;border-color:#B45309}
-[class*="st-key-main_tabs"] [role="tabpanel"] [data-testid="stTab"]::before{display:none !important}</style>""", unsafe_allow_html=True)
+st.html(CSS)
 
 COLOR = {"free": "#15803D", "phased": "#0E7C86", "reduce": "#0E7C86", "quota": "#B45309", "none": "#475569", "prohibited": "#B91C1C",
          "check": "#B45309", "mixed": "#B45309", "notfound": "#B91C1C"}
@@ -62,7 +49,11 @@ def table(headers: list[str], rows: list[list[str]]) -> None:
 
 
 def kpi(label: str, value: str, sub: str = "", cls: str = "") -> str:
-    return f'<div class="kpi {cls}"><div class="l">{esc(label)}</div><div class="v">{esc(value)}</div><div class="s">{esc(sub)}</div></div>'
+    return f'<div class="kpi {cls}"><div class="l">{esc(label)}</div><div class="v" dir="auto">{esc(value)}</div><div class="s">{esc(sub)}</div></div>'
+
+
+def strip(*figures: str) -> None:
+    md(f'<div class="strip">{"".join(figures)}</div>')
 
 
 def badge(cat: str) -> str:
@@ -225,22 +216,17 @@ def pick_match() -> None:
 
 
 # ------------------------------------------------------------------ header
-b1, b2 = st.columns([5, 1])
-with b2:
-    st.selectbox("Language · भाषा · اللغة", list(LANGS), format_func=LANGS.get, key="lang", label_visibility="collapsed")
-L = S.lang
-with b1:
-    md(f'<div class="brandbar">{LOGO}<div><div class="name">{esc(t(L, "app"))} <span style="color:var(--teal)">·</span> {theme.country_title(L, False)}</div>'
-       f'<div class="sub">{esc(t(L, "sub"))}</div></div></div>')
+with st.container(key="appbar"):
+    b1, b2, b3 = st.columns([6, 3, 1.5], vertical_alignment="center")
+    with b3:
+        st.selectbox("Language · भाषा · اللغة", list(LANGS), format_func=LANGS.get, key="lang", label_visibility="collapsed")
+    L = S.lang
+    b1.markdown(theme.brand(LOGO, esc(t(L, "app")), L, esc(t(L, "sub"))), unsafe_allow_html=True)
+    b2.markdown(f'<div class="inforce"><i></i>{esc(t(L, "inforce"))}</div>', unsafe_allow_html=True)
 if L == "ar":
-    md(RTL_CSS)
+    st.html(RTL_CSS)
 
-md(f"""<div class="hero"><div class="grid-tex"></div>{theme.WAVES}{theme.ROUTE}
-<div class="flagplate">{theme.flag_india(22)}{theme.flag_oman(22)}<div class="lbl">{theme.COUNTRY[L][0].title()} · {theme.COUNTRY[L][1].title()}<small>{esc(t(L, 'inforce'))}</small></div></div>
-<h1 class="app">{esc(t(L, 'app'))}</h1>{theme.country_title(L)}
-<div class="tag">{theme.TAGLINE[L]}</div><p>{esc(t(L, 'tagline'))}</p>
-<div class="chips"><span class="chip">{theme.ICONS['shield']}{esc(t(L, 'inforce'))}</span><span class="chip">{theme.ICONS['doc']}Annex 2A · 2B · 3B · 8A · 8B</span>
-<span class="chip">{theme.ICONS['globe']}English · हिन्दी · العربية</span></div></div>""")
+md(theme.hero(L, esc(t(L, "tagline")), esc(t(L, "inforce"))))
 
 # ------------------------------------------------------------------ command bar
 with st.container(key="cmdbar"):
@@ -255,10 +241,10 @@ with st.container(key="cmdbar"):
         key = f"top_{D}"
         if key not in S:
             S[key] = codes.index(S.code) if S.code in codes else None
-        g1, g2 = st.columns(2)
+        g1, g2 = st.columns([1, 1.35], vertical_alignment="bottom")
         g1.selectbox(t(L, "top100"), range(len(TOP)), key=key, on_change=pick_top, placeholder=t(L, "pick"),
                      format_func=lambda i: f"{TOP.iloc[i]['rank']}. {TOP.iloc[i]['product'][:60]} · {codes[i]}")
-        g2.text_input(t(L, "search"), key="q", on_change=run_search, max_chars=80)
+        g2.text_input(t(L, "search"), key="q", on_change=run_search, max_chars=80, placeholder="27101241 or basmati rice" if L == "en" else "27101241")
         if S.message:
             st.caption(S.message)
         if S.matches:
@@ -288,7 +274,7 @@ with st.container(key="cmdbar"):
                 pool = hit
             else:
                 note(t(L, "nomatch"), "bad")
-        s1, s2 = st.columns(2)
+        s1, s2 = st.columns([1, 1.4])
         groups = list(dict.fromkeys(pool["group"]))
         if S.get("svc_group") not in groups:
             S.pop("svc_group", None)
@@ -302,16 +288,37 @@ with st.container(key="cmdbar"):
 HOST = "Oman" if D == E.IN_OM else "India"
 ANNEX_S = "Annex 8B" if D == E.IN_OM else "Annex 8A"
 
-if KIND == "goods" and A and A["found"]:
-    title = A["top"]["product"] if A["top"] else A["lines"][0]["description"]
-    md(f'<div class="selbar">{theme.flags_pair("India" if D == E.IN_OM else "Oman")}<div class="sep"></div><div><div class="k">{esc(t(L, "selection"))} · {esc(t(L, "goods"))}</div>'
-       f'<div class="big">{esc(title)}</div></div><div class="sep"></div><div><div class="k">{esc(t(L, "hs"))}</div><div class="big">{esc(A["code"])}</div></div>'
-       f'<div class="sep"></div>{badge(LINE["category"] if LINE else A["headline"])}</div>')
-elif KIND == "services":
-    md(f'<div class="selbar" style="border-left-color:#C9A227">{theme.flags_pair("India" if D == E.IN_OM else "Oman")}<div class="sep"></div><div><div class="k">{esc(t(L, "selection"))} · {esc(t(L, "services"))}</div>'
-       f'<div class="big">{esc(SVC["sector"])}</div></div><div class="sep"></div><div><div class="k">CPC</div><div class="big">{esc(SVC["cpc"])}</div></div></div>')
+TONE = {"free": "g", "none": "s", "prohibited": "r"}
 
-md(f"<style>{theme.tab_icon_css()}</style>")
+
+def result_card() -> str:
+    """The answer for the current selection. Every value comes from the same tables and functions as before."""
+    lines = A["lines"]
+    cat = LINE["category"] if LINE else A["headline"]
+    title = A["top"]["product"] if A["top"] else lines[0]["description"]
+    one = lambda values: values.pop() if len(values) == 1 else t(L, "mixed")  # noqa: E731
+    basic = rate(LINE["mfn_text"]) if LINE else one({rate(l["mfn_text"]) for l in lines})
+    now = cepa_text(LINE) if LINE else one({cepa_text(l) for l in lines})
+    rule, docs = A["rule"], A["documents"]
+    matched = f'<div class="match">{esc(t(L, "matched_to").format(hs6=A["code"][:6], host=HOST))}</div>' if D == E.IN_OM else ""
+    where = f' ({rule["level"]} {rule["matched"]})' if rule["rule"] else ""
+    annex = "2B" if D == E.IN_OM else "2A"
+    main = (f'<div class="main">{theme.way(D == E.IN_OM, f"{esc(t(L, D))} · {esc(t(L, 'goods'))}", L == "ar")}<h2 dir="auto">{esc(title)}</h2>'
+            f'{theme.ladder(esc(A["code"]), L, esc(t(L, "hs")))}'
+            f'<div class="treat">{badge(cat)}{esc(treatment(LINE)) if LINE else esc(t(L, "mixed"))}</div>{matched}</div>')
+    panel = theme.rate_panel(TONE.get(cat, "a"), esc(t(L, "mfn")), esc(basic), esc(t(L, "cepa_now")), esc(now), esc(t(L, cat)), cat == "free" and basic != now and basic.endswith("%"))
+    facts = (f'<div class="facts"><div><span>{esc(t(L, "origin_rule"))}</span><strong dir="ltr">{esc(rule["rule"] or "-")}{esc(where)}</strong></div>'
+             f'<div><span>{esc(t(L, "docs"))}</span><strong>{len(docs)}</strong></div>'
+             f'<div><span>{esc(t(L, "source"))}</span><strong>{link(E.URL[annex], "CEPA Annex " + annex)}</strong></div></div>')
+    return f'<div class="result"><div class="top">{main}{panel}</div>{facts}</div>'
+
+
+if KIND == "goods" and A and A["found"]:
+    md(result_card())
+elif KIND == "services":
+    md(f'<div class="result"><div class="main">{theme.way(D == E.IN_OM, f"{esc(t(L, D))} · {esc(t(L, 'services'))}", L == "ar")}'
+       f'<div class="svc"><h2 dir="auto">{esc(SVC["sector"])}</h2><div class="code-box"><span>CPC</span><b dir="ltr">{esc(SVC["cpc"])}</b></div></div></div></div>')
+
 TAB_NAMES = T["tabs"][IDX[L]]
 tabs = st.tabs(list(TAB_NAMES), key=f"main_tabs_{L}")
 
@@ -331,27 +338,28 @@ def template_ctx(item: str, code: str, service: bool) -> dict:
 
 
 def show_docs(docs: list[dict], ctx: dict) -> None:
-    md(f"#### {t(L, 'docs')} ({len(docs)})")
     mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     stem = f"{D}_{W.file_name(ctx['code'])}"
-    a, b = st.columns([3, 2], vertical_alignment="center")
+    a, b = st.columns([3, 2], vertical_alignment="bottom")
+    a.markdown(f"#### {t(L, 'docs')} ({len(docs)})")
     a.caption(t(L, "template_note"))
     b.download_button(t(L, "all_templates"), lambda: W.templates_docx(docs, ctx), f"CEPA_templates_{stem}.docx", mime,
                       key=f"tpl_all_{stem}_{L}", type="primary", on_click="ignore", width="stretch")
-    stage = None
-    for d in docs:
-        if d["stage"] != stage:
-            stage = d["stage"]
-            md(f"**{esc(t(L, stage))}**")
-        with st.container(border=True, key=f"doc_{d['id']}_{stem}"):
-            c1, c2, c3 = st.columns([7, 1.5, 2], vertical_alignment="center")
-            flag = f' <span class="tag c">{esc(t(L, "confirm"))}</span>' if d["status"] == "confirm" else ""
-            c1.markdown(f'<b>{esc(d[f"doc_{L}"])}</b>{flag}<div class="src" style="margin:2px 0 0 0">{esc(t(L, "issuer"))}: {esc(d["issued_by"])}'
-                        + (f'<br><span dir="ltr" style="unicode-bidi:isolate">{esc(d["note_en"])}</span>' if d["note_en"] else "") + "</div>", unsafe_allow_html=True)
-            if d["source_url"]:
-                c2.link_button(t(L, "source"), d["source_url"], width="stretch")
-            c3.download_button(t(L, "template"), lambda d=d: W.templates_docx([d], ctx), f"{d['id']}_{W.file_name(d['doc_en'])}_{stem}.docx", mime,
-                               key=f"tpl_{d['id']}_{stem}_{L}", on_click="ignore", width="stretch")
+    stages = list(dict.fromkeys(d["stage"] for d in docs))
+    for number, (column, stage) in enumerate(zip(st.columns(max(len(stages), 1)), stages), start=1):
+        group = [d for d in docs if d["stage"] == stage]
+        with column:
+            md(f'<div class="stage"><i>{number}</i><b>{esc(t(L, stage))}</b><em>{len(group)}</em></div>')
+            for d in group:
+                with st.container(border=True, key=f"doc_{d['id']}_{stem}"):
+                    flag = f' <span class="tag c">{esc(t(L, "confirm"))}</span>' if d["status"] == "confirm" else ""
+                    why = f'<div class="why" dir="ltr" style="unicode-bidi:isolate">{esc(d["note_en"])}</div>' if d["note_en"] else ""
+                    md(f'<div class="doc"><b>{esc(d[f"doc_{L}"])}</b>{flag}<div class="by">{esc(t(L, "issuer"))}: {esc(d["issued_by"])}</div>{why}</div>')
+                    c2, c3 = st.columns([1, 1.6], vertical_alignment="center")
+                    if d["source_url"]:
+                        c2.link_button(t(L, "source"), d["source_url"], width="stretch")
+                    c3.download_button(t(L, "template"), lambda d=d: W.templates_docx([d], ctx), f"{d['id']}_{W.file_name(d['doc_en'])}_{stem}.docx", mime,
+                                       key=f"tpl_{d['id']}_{stem}_{L}", on_click="ignore", width="stretch")
 
 
 def source_line(text: str, url: str) -> None:
@@ -372,22 +380,14 @@ def top_table(direction: str) -> pd.DataFrame:
 with tabs[0]:
     if KIND == "goods":
         tt = top_table(D)
-        k = st.columns(4)
-        if D == E.IN_OM:
-            k[0].markdown(kpi(t(L, "k_oman_zero"), "98.08%", t(L, "k_oman_zero_s")), unsafe_allow_html=True)
-        else:
-            k[0].markdown(kpi(t(L, "k_india_lib"), "77.79%", t(L, "k_india_lib_s")), unsafe_allow_html=True)
-        k[1].markdown(kpi(t(L, "k_trade"), f"USD {tt['FY2025-26 USD mn'].sum():,.1f} mn", t(L, "k_trade_s"), "navy"), unsafe_allow_html=True)
-        k[2].markdown(kpi(t(L, "free"), str(int((tt["CEPA"] == "free").sum())), t(L, "k_of100"), "gold"), unsafe_allow_html=True)
-        k[3].markdown(kpi(t(L, "k_other"), str(int((tt["CEPA"] != "free").sum())), t(L, "k_other_s"), "navy"), unsafe_allow_html=True)
-        st.write("")
-        md(f"**{esc(t(L, 'chart'))}**")
+        first = (kpi(t(L, "k_oman_zero"), "98.08%", t(L, "k_oman_zero_s")) if D == E.IN_OM
+                 else kpi(t(L, "k_india_lib"), "77.79%", t(L, "k_india_lib_s")))
+        strip(first, kpi(t(L, "k_trade"), f"USD {tt['FY2025-26 USD mn'].sum():,.1f} mn", t(L, "k_trade_s")),
+              kpi(t(L, "free"), str(int((tt["CEPA"] == "free").sum())), t(L, "k_of100"), "gold"),
+              kpi(t(L, "k_other"), str(int((tt["CEPA"] != "free").sum())), t(L, "k_other_s")))
         top10 = tt.nlargest(10, "FY2025-26 USD mn")
-        top10 = top10.assign(Item=[f"{c} · " + (p[:22] + "…" if len(p) > 22 else p) for p, c in zip(top10["Product"], top10["HS code"])])
-        st.altair_chart(alt.Chart(top10).mark_bar(color="#0E7C86").encode(
-            x=alt.X("FY2025-26 USD mn:Q", title="USD mn"),
-            y=alt.Y("Item:N", sort="-x", title=None, axis=alt.Axis(labelLimit=260)),
-            tooltip=["Product:N", "HS code:N", "FY2025-26 USD mn:Q"]), width="stretch")
+        md(theme.top_list(esc(t(L, "chart")), [(n, esc(r["Product"]), esc(r["HS code"]), float(r["FY2025-26 USD mn"]))
+                                               for n, (_, r) in enumerate(top10.iterrows(), start=1)]))
         show = tt.assign(CEPA=tt["CEPA"].map(lambda c: t(L, c)))
         st.dataframe(show, hide_index=True, width="stretch")
         st.download_button(f"{t(L, 'download')} CSV", show.to_csv(index=False).encode("utf-8-sig"), f"top100_{D}.csv", "text/csv")
@@ -395,11 +395,8 @@ with tabs[0]:
             note("The Oman-to-India Top 100 list is carried over from the current app and has not been re-checked against TradeStat. Rates and treatment are read from Annex 2A.")
     else:
         SV = E.services(D)
-        k = st.columns(3)
-        k[0].markdown(kpi(t(L, "k_entries"), str(len(SV)), f"{HOST} · {ANNEX_S}"), unsafe_allow_html=True)
-        k[1].markdown(kpi(t(L, "k_groups"), str(SV["group"].nunique()), "", "navy"), unsafe_allow_html=True)
-        k[2].markdown(kpi(t(L, "k_oman_sub"), "127", t(L, "k_official"), "gold"), unsafe_allow_html=True)
-        st.write("")
+        strip(kpi(t(L, "k_entries"), str(len(SV)), f"{HOST} · {ANNEX_S}"), kpi(t(L, "k_groups"), str(SV["group"].nunique())),
+              kpi(t(L, "k_oman_sub"), "127", t(L, "k_official"), "gold"))
         st.dataframe(SV[["group", "sector", "cpc", "mode3_foreign_equity"]].rename(columns={"group": "Group", "sector": "Sector", "cpc": "CPC", "mode3_foreign_equity": "Mode 3 (commercial presence)"}), hide_index=True, width="stretch")
 
 # 2 Product or service -----------------------------------------------
@@ -410,11 +407,10 @@ def line_table(lines: list[dict]) -> None:
 
 with tabs[1]:
     if KIND == "services":
-        k = st.columns(3)
-        k[0].markdown(kpi("Mode 3: foreign ownership", E.mode_text(SVC["mode3_foreign_equity"]), f"Commercial presence in {HOST}", "gold"), unsafe_allow_html=True)
-        k[1].markdown(kpi("Mode 4: movement of staff", SVC["mode4"], "Read with the horizontal section", "navy"), unsafe_allow_html=True)
-        k[2].markdown(kpi("Modes 1 and 2", E.mode_text(SVC["mode1"]) if SVC["mode1"] == SVC["mode2"] else f"1: {E.mode_text(SVC['mode1'])} · 2: {E.mode_text(SVC['mode2'])}",
-                          "Cross-border / consumption abroad"), unsafe_allow_html=True)
+        strip(kpi("Mode 3: foreign ownership", E.mode_text(SVC["mode3_foreign_equity"]), f"Commercial presence in {HOST}", "gold text"),
+              kpi("Mode 4: movement of staff", SVC["mode4"], "Read with the horizontal section", "text"),
+              kpi("Modes 1 and 2", E.mode_text(SVC["mode1"]) if SVC["mode1"] == SVC["mode2"] else f"1: {E.mode_text(SVC['mode1'])} · 2: {E.mode_text(SVC['mode2'])}",
+                  "Cross-border / consumption abroad", "text"))
         if SVC["note"]:
             note(SVC["note"])
         note("This is the CEPA commitment. Domestic law may be more open or add conditions; check it before acting.", "info")
@@ -429,15 +425,7 @@ with tabs[1]:
     else:
         lines, rule, top = A["lines"], A["rule"], A["top"]
         uniform = PICKED is None and LINE is not None
-        same = f'<div class="src">{esc(t(L, "matched_to").format(hs6=A["code"][:6], host=HOST))}</div>' if D == E.IN_OM else ""
-        md(f'<div class="card"><h3>{badge(LINE["category"] if LINE else A["headline"])} {esc(t(L, "hs"))} {esc(A["code"])}</h3>'
-           f'<div class="hs">{esc(treatment(LINE)) if LINE else esc(t(L, "mixed"))}</div>{same}</div>')
         if LINE:
-            k = st.columns(3)
-            k[0].markdown(kpi(t(L, "mfn"), rate(LINE["mfn_text"]), HOST, "navy"), unsafe_allow_html=True)
-            k[1].markdown(kpi(t(L, "cepa_now"), cepa_text(LINE), "CEPA", "gold"), unsafe_allow_html=True)
-            k[2].markdown(kpi(t(L, "origin_rule"), rule["rule"] or "-", f"{rule['level']} {rule['matched']}"), unsafe_allow_html=True)
-            st.write("")
             if uniform and len(lines) > 1:
                 note(t(L, "same_all").format(n=len(lines), hs6=A["code"][:6], host=HOST), "good")
                 with st.expander(t(L, "show_lines").format(n=len(lines))):
@@ -472,9 +460,10 @@ with tabs[2]:
         if S.code and S.code not in names and A and A["found"]:
             names[S.code] = A["lines"][0]["description"]
             base = [S.code] + base
-        chosen = st.multiselect("Compare up to 5 items", base, default=[S.code] if S.code in names else base[:2], max_selections=5,
-                                format_func=lambda c: f"{c} · {names[c][:60]}", key=f"cmp_{D}_{S.code}")
-        value = st.number_input(t(L, "value"), min_value=0.0, value=10000.0, step=1000.0, key="cmp_value")
+        with st.container(border=True, key="panel_compare"):
+            chosen = st.multiselect("Compare up to 5 items", base, default=[S.code] if S.code in names else base[:2], max_selections=5,
+                                    format_func=lambda c: f"{c} · {names[c][:60]}", key=f"cmp_{D}_{S.code}")
+            value = st.number_input(t(L, "value"), min_value=0.0, value=10000.0, step=1000.0, key="cmp_value")
         rows = []
         for c in chosen:
             a = assess(D, c)
@@ -527,6 +516,10 @@ def eligibility(code: str, rule: str, line: dict | None) -> None:
         note(f"{fill('el_no_cut')} {treatment(line)}", "bad")
 
     count = [0]
+    left, right = st.columns([2, 1], gap="large")
+
+    def head(number: int, text: str) -> None:
+        md(f'<div class="qhead"><i>{number}</i><b>{esc(text)}</b></div>')
 
     def question(name: str, options: list[str]) -> str | None:
         """One question card. Returns the answer, or None while it is open."""
@@ -538,8 +531,8 @@ def eligibility(code: str, rule: str, line: dict | None) -> None:
             S[key] = S[wkey]
 
         count[0] += 1
-        with st.container(border=True, key=f"step_{'ok' if S[key] else 'wait'}_{name}_{k}"):
-            md(f"**{count[0]}. {esc(fill(f'q_{name}'))}**")
+        with st.container(key=f"step_{'ok' if S[key] else 'wait'}_{name}_{k}"):
+            head(count[0], fill(f"q_{name}"))
             if name == "shift":
                 st.caption(fill(f"h_{shift.group(1).lower()}"))
             st.radio(fill(f"q_{name}"), options, index=None, key=wkey, on_change=keep, label_visibility="collapsed",
@@ -572,8 +565,8 @@ def eligibility(code: str, rule: str, line: dict | None) -> None:
                 if test == "wo" or changed == "no":
                     count[0] += 1
                     skey = f"e_share_{k}"
-                    with st.container(border=True, key=f"step_{'wait' if S.get(skey) is None else 'ok'}_share_{k}"):
-                        md(f"**{count[0]}. {esc(fill('q_share' if test == 'shift' else 'q_share_wo'))}**")
+                    with st.container(key=f"step_{'wait' if S.get(skey) is None else 'ok'}_share_{k}"):
+                        head(count[0], fill("q_share" if test == "shift" else "q_share_wo"))
                         st.caption(fill("c_share"))
                         st.number_input(fill("q_share"), min_value=0.0, max_value=100.0, value=None, key=skey, label_visibility="collapsed")
                     if S.get(skey) is None:
@@ -582,8 +575,8 @@ def eligibility(code: str, rule: str, line: dict | None) -> None:
                     if S[skey] > 10 and test == "shift" and E.is_textile(code):
                         count[0] += 1
                         wkey2 = f"e_weight_{k}"
-                        with st.container(border=True, key=f"step_{'wait' if S.get(wkey2) is None else 'ok'}_weight_{k}"):
-                            md(f"**{count[0]}. {esc(fill('q_weight'))}**")
+                        with st.container(key=f"step_{'wait' if S.get(wkey2) is None else 'ok'}_weight_{k}"):
+                            head(count[0], fill("q_weight"))
                             st.caption(fill("c_weight"))
                             st.number_input(fill("q_weight"), min_value=0.0, max_value=100.0, value=None, key=wkey2, label_visibility="collapsed")
                         if S.get(wkey2) is None:
@@ -610,39 +603,42 @@ def eligibility(code: str, rule: str, line: dict | None) -> None:
         args["direct"] = ship != "other"
         return args, True
 
-    args, complete = flow()
+    with left:
+        args, complete = flow()
 
     def restart() -> None:
         for key in [x for x in S if str(x).startswith("e_") and f"_{k}" in str(x)]:
             del S[key]
 
-    if not complete:
-        st.caption(fill("el_wait"))
-    else:
-        result = E.check_origin(code, **args)
-        S[f"elig_{k}"] = result
-        kind = result["result"]
-        usual = rate(line["mfn_text"]) if line else ""
-        cut = line is not None and line["category"] == "free" and (line["mfn"] or 0) > 0
-        if kind == "pass":
-            head = f"✅ {fill('r_yes')}"
-            sub = fill("r_yes_rate", a=cepa_text(line), b=usual) if cut else fill("r_yes_plain")
-            steps = [fill("n_coo"), fill("n_ship"), fill("n_keep")]
-        elif kind == "fail":
-            head = f"❌ {fill('r_no')}"
-            sub = fill("r_no_rate", b=usual) if line and line["mfn_text"] else fill("r_no_plain")
-            steps = []
+    with right:
+        md(f'<div class="rulebox"><span>{esc(t(L, "origin_rule"))}</span><b dir="ltr">{esc(rule or "-")}</b></div>')
+        if not complete:
+            md(f'<div class="waiting">{esc(fill("el_wait"))}</div>')
         else:
-            head, sub, steps = f"⚠️ {fill('r_check')}", fill("r_check_sub"), []
-        reasons = "".join(f'<li dir="ltr">{esc(r)}</li>' for r in result["reasons"])
-        after = f"<b>{esc(fill('n_title'))}</b><ol>{''.join(f'<li>{esc(x)}</li>' for x in steps)}</ol>" if steps else ""
-        md(f'<div class="verdict {kind}"><h3>{esc(head)}</h3><p style="font-size:1.05rem">{esc(sub)}</p><ul>{reasons}</ul>{after}</div>')
-    if any(S.get(f"e_{n}_{k}") for n in ("source", "work", "shift", "ship")):
-        st.button(t(L, "restart"), on_click=restart, key=f"restart_{k}")
-    with st.expander(fill("el_rule")):
-        md(f"**{esc(t(L, 'hs'))} {esc(code)}: {esc(rule or '-')}**")
-        for w in rule_words(rule):
-            st.markdown(f"- {w}")
+            result = E.check_origin(code, **args)
+            S[f"elig_{k}"] = result
+            kind = result["result"]
+            usual = rate(line["mfn_text"]) if line else ""
+            cut = line is not None and line["category"] == "free" and (line["mfn"] or 0) > 0
+            if kind == "pass":
+                headline = f"✅ {fill('r_yes')}"
+                sub = fill("r_yes_rate", a=cepa_text(line), b=usual) if cut else fill("r_yes_plain")
+                steps = [fill("n_coo"), fill("n_ship"), fill("n_keep")]
+            elif kind == "fail":
+                headline = f"❌ {fill('r_no')}"
+                sub = fill("r_no_rate", b=usual) if line and line["mfn_text"] else fill("r_no_plain")
+                steps = []
+            else:
+                headline, sub, steps = f"⚠️ {fill('r_check')}", fill("r_check_sub"), []
+            reasons = "".join(f'<li dir="ltr">{esc(r)}</li>' for r in result["reasons"])
+            after = f"<b>{esc(fill('n_title'))}</b><ol>{''.join(f'<li>{esc(x)}</li>' for x in steps)}</ol>" if steps else ""
+            md(f'<div class="verdict {kind}"><h3>{esc(headline)}</h3><p style="font-size:1.02rem">{esc(sub)}</p><ul>{reasons}</ul>{after}</div>')
+        if any(S.get(f"e_{n}_{k}") for n in ("source", "work", "shift", "ship")):
+            st.button(t(L, "restart"), on_click=restart, key=f"restart_{k}")
+        with st.expander(fill("el_rule")):
+            md(f"**{esc(t(L, 'hs'))} {esc(code)}: {esc(rule or '-')}**")
+            for w in rule_words(rule):
+                st.markdown(f"- {w}")
 
 
 def va_step(n: int, k: str, code: str, required: float, fill) -> tuple[float | None, str]:
@@ -663,8 +659,8 @@ def va_step(n: int, k: str, code: str, required: float, fill) -> tuple[float | N
     except ValueError as exc:
         error = f"err_{'nom' if str(exc) == 'non_originating' else exc}"
     state = "no" if error else "wait" if va is None else "ok" if va + 1e-9 >= threshold else "no"
-    with st.container(border=True, key=f"step_{state}_va_{k}"):
-        md(f"**{n}. {esc(fill('q_va'))}**")
+    with st.container(key=f"step_{state}_va_{k}"):
+        md(f'<div class="qhead"><i>{n}</i><b>{esc(fill("q_va"))}</b></div>')
         st.caption(fill("c_va", x=f"{threshold:g}"))
         if len(methods) > 1:
             choice(st.radio, fill("q_figures"), methods, lambda m: fill(f"a_method_{m}"), mkey, horizontal=True)
@@ -720,70 +716,74 @@ def invoice_form() -> None:
                else "Particulars follow Article 144 of Oman's VAT Executive Regulations. Exports outside the GCC are zero-rated (VAT Law, Article 52).")
     kind = st.radio("Document", ["commercial", "proforma"], format_func={"commercial": "Commercial / tax invoice", "proforma": "Pro-forma (quotation)"}.get,
                     horizontal=True, key=f"{k}_kind")
-    c1, c2 = st.columns(2)
-    with c1.container(border=True, key=f"party_seller_{D}"):
-        md("**Supplier / exporter**")
-        seller = {"name": st.text_input("Name", key=f"{k}_sname", max_chars=120), "address": st.text_area("Address", key=f"{k}_sadd", max_chars=300, height=80),
-                  "tax_id": st.text_input(tax_id, key=f"{k}_stax", max_chars=20), "reg_id": st.text_input(reg_id, key=f"{k}_sreg", max_chars=20)}
-    with c2.container(border=True, key=f"party_buyer_{D}"):
-        md("**Buyer / importer**")
-        buyer = {"name": st.text_input("Name", key=f"{k}_bname", max_chars=120), "address": st.text_area("Address", key=f"{k}_badd", max_chars=300, height=80),
-                 "tax_id": st.text_input("VAT / tax no." if india else "GSTIN / tax no.", key=f"{k}_btax", max_chars=20)}
-        delivery = st.text_area("Delivery address (blank = buyer's address)", key=f"{k}_deliv", max_chars=300, height=68)
+    form, side = st.columns([2.4, 1], gap="medium")
+    with form:
+        with st.container(border=True, key=f"party_seller_{D}"):
+            md("**Supplier / exporter**")
+            seller = {"name": st.text_input("Name", key=f"{k}_sname", max_chars=120), "address": st.text_area("Address", key=f"{k}_sadd", max_chars=300, height=80),
+                      "tax_id": st.text_input(tax_id, key=f"{k}_stax", max_chars=20), "reg_id": st.text_input(reg_id, key=f"{k}_sreg", max_chars=20)}
+        with st.container(border=True, key=f"party_buyer_{D}"):
+            md("**Buyer / importer**")
+            buyer = {"name": st.text_input("Name", key=f"{k}_bname", max_chars=120), "address": st.text_area("Address", key=f"{k}_badd", max_chars=300, height=80),
+                     "tax_id": st.text_input("VAT / tax no." if india else "GSTIN / tax no.", key=f"{k}_btax", max_chars=20)}
+            delivery = st.text_area("Delivery address (blank = buyer's address)", key=f"{k}_deliv", max_chars=300, height=68)
 
-    md("**Invoice and shipment**")
-    a = st.columns(4)
-    number = a[0].text_input("Invoice no.", key=f"{k}_no", max_chars=16)
-    date = a[1].date_input("Date of issue", value=dt.date.today(), key=f"{k}_date", format="DD/MM/YYYY")
-    supply = a[2].date_input("Date of supply", value=None if india else dt.date.today(), key=f"{k}_sdate", format="DD/MM/YYYY")
-    paid = a[3].date_input("Date of payment", value=None, key=f"{k}_pdate", format="DD/MM/YYYY")
-    b = st.columns(4)
-    currency = b[0].selectbox("Currency", ["USD", "OMR", "INR"], key=f"{k}_cur")
-    local = "INR" if india else "OMR"
-    fx = b[1].number_input(f"Exchange rate: 1 {currency} in {local}", min_value=0.0, value=None, format="%.4f", key=f"{k}_fx_{currency}", disabled=currency == local)
-    terms = b[2].text_input("Payment terms", key=f"{k}_terms", max_chars=80)
-    incoterm = b[3].selectbox("Incoterms", ["FOB", "CIF", "CFR", "EXW", "FCA", "DAP", "DDP"], key=f"{k}_inco")
-    c = st.columns(4)
-    pol = c[0].text_input("Port of loading", key=f"{k}_pol", max_chars=60)
-    pod = c[1].text_input("Port of discharge", key=f"{k}_pod", max_chars=60)
-    mode = c[2].selectbox("Mode of transport", ["Sea", "Air", "Land"], key=f"{k}_mode")
-    ref = c[3].text_input("B/L or AWB no.", key=f"{k}_ref", max_chars=40)
-    d = st.columns(4)
-    packages = d[0].text_input("Packages (number and kind)", key=f"{k}_pkg", max_chars=60)
-    net = d[1].text_input("Net weight", key=f"{k}_net", max_chars=30)
-    gross = d[2].text_input("Gross weight", key=f"{k}_gross", max_chars=30)
-    coo = d[3].text_input("CEPA Certificate of Origin no.", key=f"{k}_coo", max_chars=40)
+        with st.container(border=True, key="panel_shipment"):
+            md("**Invoice and shipment**")
+            a = st.columns(4)
+            number = a[0].text_input("Invoice no.", key=f"{k}_no", max_chars=16)
+            date = a[1].date_input("Date of issue", value=dt.date.today(), key=f"{k}_date", format="DD/MM/YYYY")
+            supply = a[2].date_input("Date of supply", value=None if india else dt.date.today(), key=f"{k}_sdate", format="DD/MM/YYYY")
+            paid = a[3].date_input("Date of payment", value=None, key=f"{k}_pdate", format="DD/MM/YYYY")
+            b = st.columns(4)
+            currency = b[0].selectbox("Currency", ["USD", "OMR", "INR"], key=f"{k}_cur")
+            local = "INR" if india else "OMR"
+            fx = b[1].number_input(f"Exchange rate: 1 {currency} in {local}", min_value=0.0, value=None, format="%.4f", key=f"{k}_fx_{currency}", disabled=currency == local)
+            terms = b[2].text_input("Payment terms", key=f"{k}_terms", max_chars=80)
+            incoterm = b[3].selectbox("Incoterms", ["FOB", "CIF", "CFR", "EXW", "FCA", "DAP", "DDP"], key=f"{k}_inco")
+            c = st.columns(4)
+            pol = c[0].text_input("Port of loading", key=f"{k}_pol", max_chars=60)
+            pod = c[1].text_input("Port of discharge", key=f"{k}_pod", max_chars=60)
+            mode = c[2].selectbox("Mode of transport", ["Sea", "Air", "Land"], key=f"{k}_mode")
+            ref = c[3].text_input("B/L or AWB no.", key=f"{k}_ref", max_chars=40)
+            d = st.columns(4)
+            packages = d[0].text_input("Packages (number and kind)", key=f"{k}_pkg", max_chars=60)
+            net = d[1].text_input("Net weight", key=f"{k}_net", max_chars=30)
+            gross = d[2].text_input("Gross weight", key=f"{k}_gross", max_chars=30)
+            coo = d[3].text_input("CEPA Certificate of Origin no.", key=f"{k}_coo", max_chars=40)
 
-    md("**Items** (add rows with the + button)")
-    start = pd.DataFrame([{"Description": A["top"]["product"] if A["top"] else A["lines"][0]["description"], "HS code": A["code"], "Quantity": 1.0, "Unit": "KGS",
-                           "Unit price": 0.0, "Discount": 0.0}])
-    edited = st.data_editor(start, num_rows="dynamic", hide_index=True, width="stretch", key=f"{k}_items_{A['code']}",
-                            column_config={"Description": st.column_config.TextColumn(width="large"),
-                                           "Quantity": st.column_config.NumberColumn(min_value=0.0, format="%.3f"),
-                                           "Unit price": st.column_config.NumberColumn(min_value=0.0, format="%.3f"),
-                                           "Discount": st.column_config.NumberColumn("Discount (amount)", min_value=0.0, format="%.3f")})
-    text = lambda v: "" if pd.isna(v) else str(v).strip()  # noqa: E731
-    num = lambda v: 0.0 if pd.isna(v) else float(v)  # noqa: E731
-    items = [{"desc": text(r["Description"]), "hs": text(r["HS code"]), "qty": num(r["Quantity"]), "unit": text(r["Unit"]),
-              "price": num(r["Unit price"]), "discount": num(r["Discount"])} for r in edited.to_dict("records")]
-    items = [i for i in items if i["desc"] or i["hs"] or i["price"]]
+        with st.container(border=True, key="panel_items"):
+            md("**Items** (add rows with the + button)")
+            start = pd.DataFrame([{"Description": A["top"]["product"] if A["top"] else A["lines"][0]["description"], "HS code": A["code"], "Quantity": 1.0, "Unit": "KGS",
+                                   "Unit price": 0.0, "Discount": 0.0}])
+            edited = st.data_editor(start, num_rows="dynamic", hide_index=True, width="stretch", key=f"{k}_items_{A['code']}",
+                                    column_config={"Description": st.column_config.TextColumn(width="medium"),
+                                                   "Quantity": st.column_config.NumberColumn(min_value=0.0, format="%.3f"),
+                                                   "Unit price": st.column_config.NumberColumn(min_value=0.0, format="%.3f"),
+                                                   "Discount": st.column_config.NumberColumn("Discount (amount)", min_value=0.0, format="%.3f")})
+            text = lambda v: "" if pd.isna(v) else str(v).strip()  # noqa: E731
+            num = lambda v: 0.0 if pd.isna(v) else float(v)  # noqa: E731
+            items = [{"desc": text(r["Description"]), "hs": text(r["HS code"]), "qty": num(r["Quantity"]), "unit": text(r["Unit"]),
+                      "price": num(r["Unit price"]), "discount": num(r["Discount"])} for r in edited.to_dict("records")]
+            items = [i for i in items if i["desc"] or i["hs"] or i["price"]]
 
-    md("**Tax**")
-    supply_type, lut, irn = None, "", ""
-    if india:
-        e = st.columns(3)
-        supply_type = e[0].radio("Export supply", ["lut", "igst"], format_func={"lut": "Under LUT / bond, without IGST", "igst": "With payment of IGST"}.get, key=f"{k}_stype")
-        if supply_type == "lut":
-            lut = e[1].text_input("LUT ARN", key=f"{k}_lut", max_chars=30)
-            tax_rate = 0.0
-        else:
-            tax_rate = e[1].number_input("IGST rate, %", min_value=0.0, max_value=100.0, value=18.0, key=f"{k}_igst", help="Enter the rate notified for your HSN code.")
-        irn = e[2].text_input("IRN (if e-invoicing applies)", key=f"{k}_irn", max_chars=64)
-    else:
-        tax_rate = st.number_input("VAT rate, % (0 for export outside the GCC)", min_value=0.0, max_value=100.0, value=0.0, key=f"{k}_vat")
-    f = st.columns(2)
-    bank = f[0].text_area("Bank details", key=f"{k}_bank", max_chars=300, height=80)
-    signatory = f[1].text_input("Authorised signatory (name)", key=f"{k}_sign", max_chars=80)
+        with st.container(border=True, key="panel_tax"):
+            md("**Tax**")
+            supply_type, lut, irn = None, "", ""
+            if india:
+                e = st.columns(3)
+                supply_type = e[0].radio("Export supply", ["lut", "igst"], format_func={"lut": "Under LUT / bond, without IGST", "igst": "With payment of IGST"}.get, key=f"{k}_stype")
+                if supply_type == "lut":
+                    lut = e[1].text_input("LUT ARN", key=f"{k}_lut", max_chars=30)
+                    tax_rate = 0.0
+                else:
+                    tax_rate = e[1].number_input("IGST rate, %", min_value=0.0, max_value=100.0, value=18.0, key=f"{k}_igst", help="Enter the rate notified for your HSN code.")
+                irn = e[2].text_input("IRN (if e-invoicing applies)", key=f"{k}_irn", max_chars=64)
+            else:
+                tax_rate = st.number_input("VAT rate, % (0 for export outside the GCC)", min_value=0.0, max_value=100.0, value=0.0, key=f"{k}_vat")
+            f = st.columns(2)
+            bank = f[0].text_area("Bank details", key=f"{k}_bank", max_chars=300, height=80)
+            signatory = f[1].text_input("Authorised signatory (name)", key=f"{k}_sign", max_chars=80)
 
     fmt = lambda v: v.strftime("%d/%m/%Y") if v else ""  # noqa: E731
     inv = {"direction": D, "kind": kind, "seller": seller, "buyer": buyer, "delivery": delivery, "number": number, "date": fmt(date), "supply_date": fmt(supply),
@@ -795,32 +795,32 @@ def invoice_form() -> None:
     try:
         totals = E.invoice_totals(items, tax_rate, places)
     except ValueError:
-        note("A discount is larger than its line value. Correct it to continue.", "bad")
+        with side:
+            note("A discount is larger than its line value. Correct it to continue.", "bad")
         return
-    m = st.columns(3)
-    m[0].markdown(kpi("Taxable value", f"{currency} {totals['taxable']:,.{places}f}", "After discount", "navy"), unsafe_allow_html=True)
-    m[1].markdown(kpi("IGST" if india else "VAT", f"{currency} {totals['tax']:,.{places}f}", f"{tax_rate:g}%"), unsafe_allow_html=True)
-    m[2].markdown(kpi("Total invoice value", f"{currency} {totals['total']:,.{places}f}", "Including tax", "gold"), unsafe_allow_html=True)
-
-    checks = W.checks(inv)
-    missing = [n for n, ok in checks if not ok]
-    st.write("")
-    if kind == "commercial":
-        with st.expander(f"Compliance check: {len(checks) - len(missing)} of {len(checks)} particulars complete"):
-            table(["Particular", "Status"], [[esc(n), "✅" if ok else "⚠️ Missing or wrong format"] for n, ok in checks])
-    label = "Download pro-forma (Word)" if kind == "proforma" else "Download invoice (Word)" if not missing else "Download DRAFT invoice (Word)"
-    st.download_button(label, lambda: W.invoice_docx(inv), f"{'proforma' if kind == 'proforma' else 'invoice'}_{W.file_name(number or A['code'])}.docx",
-                       "application/vnd.openxmlformats-officedocument.wordprocessingml.document", type="primary", on_click="ignore", key=f"{k}_dl")
-    if india:
-        note("If e-invoicing under Rule 48(4) applies to you, an invoice is valid only after it is registered on the Invoice Registration Portal (IRN and QR code). "
-             "This Word file does not register it.", "info")
-    else:
-        note("Oman is phasing in e-invoicing (Decision 189/2026): from 1 April 2027 where annual supplies exceed OMR 5 million, and from 1 October 2027 for others. "
-             "Once your phase is live, issue through the e-invoicing system; this Word file is not an e-invoice. Invoices are in Arabic; an English invoice needs an Arabic translation on the Tax Authority's request.", "info")
-    md('<div class="src">' + " · ".join(
-        [link("https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter6/rule46_v1.00.html", "CGST Rule 46 (CBIC)")] if india else
-        [link("https://mzv.gov.cz/public/aa/7/49/4259098_2607346_VAT_Regulation_unofficial_english_version.pdf", "Oman VAT Executive Regulations (unofficial English translation)"),
-         link("https://mzv.gov.cz/public/63/9e/8d/4173230_2535174_VAT_Law_un_official_English_Published.pdf", "Oman VAT Law (unofficial English translation)")]) + "</div>")
+    figure = lambda label, value, sub: f'<div><span>{esc(label)}<small>{esc(sub)}</small></span><b dir="ltr">{esc(value)}</b></div>'  # noqa: E731
+    with side, st.container(border=True, key="invsum"):
+        md('<div class="sum">' + figure("Taxable value", f"{currency} {totals['taxable']:,.{places}f}", "After discount")
+           + figure("IGST" if india else "VAT", f"{currency} {totals['tax']:,.{places}f}", f"{tax_rate:g}%")
+           + figure("Total invoice value", f"{currency} {totals['total']:,.{places}f}", "Including tax") + "</div>")
+        checks = W.checks(inv)
+        missing = [n for n, ok in checks if not ok]
+        if kind == "commercial":
+            with st.expander(f"Compliance check: {len(checks) - len(missing)} of {len(checks)} particulars complete"):
+                table(["Particular", "Status"], [[esc(n), "✅" if ok else "⚠️ Missing or wrong format"] for n, ok in checks])
+        label = "Download pro-forma (Word)" if kind == "proforma" else "Download invoice (Word)" if not missing else "Download DRAFT invoice (Word)"
+        st.download_button(label, lambda: W.invoice_docx(inv), f"{'proforma' if kind == 'proforma' else 'invoice'}_{W.file_name(number or A['code'])}.docx",
+                           "application/vnd.openxmlformats-officedocument.wordprocessingml.document", type="primary", on_click="ignore", key=f"{k}_dl")
+        if india:
+            note("If e-invoicing under Rule 48(4) applies to you, an invoice is valid only after it is registered on the Invoice Registration Portal (IRN and QR code). "
+                 "This Word file does not register it.", "info")
+        else:
+            note("Oman is phasing in e-invoicing (Decision 189/2026): from 1 April 2027 where annual supplies exceed OMR 5 million, and from 1 October 2027 for others. "
+                 "Once your phase is live, issue through the e-invoicing system; this Word file is not an e-invoice. Invoices are in Arabic; an English invoice needs an Arabic translation on the Tax Authority's request.", "info")
+        md('<div class="src">' + " · ".join(
+            [link("https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter6/rule46_v1.00.html", "CGST Rule 46 (CBIC)")] if india else
+            [link("https://mzv.gov.cz/public/aa/7/49/4259098_2607346_VAT_Regulation_unofficial_english_version.pdf", "Oman VAT Executive Regulations (unofficial English translation)"),
+             link("https://mzv.gov.cz/public/63/9e/8d/4173230_2535174_VAT_Law_un_official_English_Published.pdf", "Oman VAT Law (unofficial English translation)")]) + "</div>")
 
 
 def calculator() -> None:
@@ -843,7 +843,8 @@ def calculator() -> None:
                 cepa_default = n["bcd"]
         note(treatment(LINE))
     key += f"_{int(claim)}"
-    c = st.columns(3)
+    fields = st.container(border=True, key="panel_calc")
+    c = fields.columns(3)
     cif = c[0].number_input(t(L, "value"), min_value=0.0, value=10000.0, step=1000.0, key=f"tax_cif_{key}")
     mfn = c[1].number_input("Applied (MFN) duty today, %", min_value=0.0, value=LINE["mfn"], key=f"tax_mfn_{key}",
                             help="Filled from the annex (1 April 2022). Replace with today's rate.")
@@ -854,7 +855,7 @@ def calculator() -> None:
         return
     use = min(mfn, cepa)
     if D == E.OM_IN:
-        x = st.columns(3)
+        x = fields.columns(3)
         cap = n["aidc"] if n and (n["table"] == "II" or claim) else None
         aidc = x[0].number_input("AIDC, % (general rate, if any)", min_value=0.0, value=float(n["aidc"]) if n else 0.0, key=f"tax_aidc_{key}",
                                  help="Prefilled from the notification. The general AIDC rate may be higher: enter it here.")
@@ -864,16 +865,15 @@ def calculator() -> None:
         calc = (lambda r, a: E.landed_india(cif, r, a, sws, igst)) if igst is not None else None
     else:
         aidc = aidc_cepa = 0.0
-        vat = st.number_input("Oman VAT, %", min_value=0.0, value=5.0, key=f"tax_vat_{key}", help="Standard rate 5%. Some goods are zero-rated or exempt. Excise is not included.")
+        vat = fields.number_input("Oman VAT, %", min_value=0.0, value=5.0, key=f"tax_vat_{key}", help="Standard rate 5%. Some goods are zero-rated or exempt. Excise is not included.")
         calc = lambda r, a: E.landed_oman(cif, r, vat)  # noqa: E731
     if calc is None:
         note("Enter the IGST rate to see the landed cost.", "info")
         return
     without, with_ = calc(mfn, aidc), calc(use, aidc_cepa)
     table(["", "Without CEPA", "With CEPA"], [[esc(n), f"{without[n]:,.2f}", f"{with_[n]:,.2f}"] for n in without])
-    m = st.columns(2)
-    m[0].markdown(kpi(t(L, "saving"), f"{E.duty_saving(cif, mfn, use):,.2f}", f"{mfn:g}% to {use:g}% on basic duty", "gold"), unsafe_allow_html=True)
-    m[1].markdown(kpi("Landed cost difference", f"{without['Landed cost'] - with_['Landed cost']:,.2f}", "Includes the effect on other levies", "navy"), unsafe_allow_html=True)
+    strip(kpi(t(L, "saving"), f"{E.duty_saving(cif, mfn, use):,.2f}", f"{mfn:g}% to {use:g}% on basic duty", "gold"),
+          kpi("Landed cost difference", f"{without['Landed cost'] - with_['Landed cost']:,.2f}", "Includes the effect on other levies"))
 
 
 with tabs[4]:
@@ -888,22 +888,23 @@ with tabs[4]:
     elif not (A and A["found"]):
         no_item()
     else:
-        sub_inv, sub_calc = st.tabs(["Commercial invoice", "Duty and tax calculator"])
-        with sub_inv:
-            invoice_form()
-        with sub_calc:
-            calculator()
+        with st.container(key="subtabs"):
+            sub_inv, sub_calc = st.tabs(["Commercial invoice", "Duty and tax calculator"])
+            with sub_inv:
+                invoice_form()
+            with sub_calc:
+                calculator()
 
 
 # 6 CEPA Library -----------------------------------------------------
 LIBRARY = [
-    ("📘", "Agreement", "CEPA: table of contents", "Department of Commerce list of every chapter and annex.", "To find which chapter covers a point.", "CEPA"),
-    ("📦", "Goods tariff", "Annex 2A: India's tariff schedule", "What India charges on goods from Oman.", "Importing into India.", "2A"),
-    ("📦", "Goods tariff", "Annex 2B: Oman's tariff schedule", "What Oman charges on goods from India.", "Exporting to Oman.", "2B"),
-    ("🛡️", "Origin", "Chapter 3: Rules of Origin", "Origin tests, direct shipment, certificate and verification.", "Before claiming the CEPA rate.", "3"),
-    ("🛡️", "Origin", "Annex 3B: Product specific rules", "The test for each HS chapter, heading or subheading.", "To know the rule for your code.", "3B"),
-    ("🤝", "Services", "Annex 8A: India's services commitments", "Sectors India has opened to Omani suppliers.", "Supplying services into India.", "8A"),
-    ("🤝", "Services", "Annex 8B: Oman's services commitments", "Sectors Oman has opened to Indian suppliers.", "Supplying services into Oman.", "8B"),
+    ("book", "Agreement", "CEPA: table of contents", "Department of Commerce list of every chapter and annex.", "To find which chapter covers a point.", "CEPA"),
+    ("box", "Goods tariff", "Annex 2A: India's tariff schedule", "What India charges on goods from Oman.", "Importing into India.", "2A"),
+    ("box", "Goods tariff", "Annex 2B: Oman's tariff schedule", "What Oman charges on goods from India.", "Exporting to Oman.", "2B"),
+    ("shield", "Origin", "Chapter 3: Rules of Origin", "Origin tests, direct shipment, certificate and verification.", "Before claiming the CEPA rate.", "3"),
+    ("shield", "Origin", "Annex 3B: Product specific rules", "The test for each HS chapter, heading or subheading.", "To know the rule for your code.", "3B"),
+    ("people", "Services", "Annex 8A: India's services commitments", "Sectors India has opened to Omani suppliers.", "Supplying services into India.", "8A"),
+    ("people", "Services", "Annex 8B: Oman's services commitments", "Sectors Oman has opened to Indian suppliers.", "Supplying services into Oman.", "8B"),
 ]
 
 
@@ -920,25 +921,26 @@ def open_code(code: str) -> None:
 
 
 with tabs[5]:
-    md("#### Official documents")
+    h1, h2 = st.columns([2, 3], vertical_alignment="center")
+    h1.markdown("#### Official documents")
     cats = list(dict.fromkeys(x[1] for x in LIBRARY))
-    want = st.pills("Show", ["All"] + cats, default="All", key="lib_cat", label_visibility="collapsed") or "All"
-    cards = [x for x in LIBRARY if want in ("All", x[1])]
-    for row in range(0, len(cards), 3):
-        for col, (icon, cat, title, what, when, key) in zip(st.columns(3), cards[row:row + 3]):
-            with col.container(border=True, key=f"libcard_{key}"):
-                md(f'<div style="font-size:1.6rem">{icon}</div><b>{esc(title)}</b><div class="src">{esc(what)}<br><i>Use it: {esc(when)}</i></div>')
-                st.link_button(t(L, "open_doc"), E.URL[key], width="stretch")
+    want = h2.pills("Show", ["All"] + cats, default="All", key="lib_cat", label_visibility="collapsed") or "All"
+    with st.container(border=True, key="liblist"):
+        for icon, cat, title, what, when, key in [x for x in LIBRARY if want in ("All", x[1])]:
+            with st.container(key=f"libcard_{key}"):
+                c0, c1, c2, c3 = st.columns([0.55, 5, 3.2, 2.4], vertical_alignment="center")
+                c0.markdown(theme.icon_tile(icon), unsafe_allow_html=True)
+                c1.markdown(f'<div class="libtext"><b>{esc(title)}</b><span>{esc(what)}</span></div>', unsafe_allow_html=True)
+                c2.markdown(f'<div class="libuse">Use it: {esc(when)}</div>', unsafe_allow_html=True)
+                c3.link_button(t(L, "open_doc"), E.URL[key], width="stretch")
 
     md(f"#### Tariff explorer: {'Oman' if D == E.IN_OM else 'India'}'s schedule")
     sch = library_schedule(D)
     zero = int((sch["category"] == "free").sum())
-    k = st.columns(4)
-    for col, label, value, cls in zip(k, ["Tariff lines", t(L, "free"), t(L, "none"), "Other treatment"],
-                                      [len(sch), zero, int((sch["category"] == "none").sum()), int((~sch["category"].isin(["free", "none"])).sum())],
-                                      ["navy", "gold", "", "navy"]):
-        col.markdown(kpi(label, f"{value:,}", "", cls), unsafe_allow_html=True)
-    st.write("")
+    none = int((sch["category"] == "none").sum())
+    other = len(sch) - zero - none
+    strip(kpi("Tariff lines", f"{len(sch):,}"), kpi(t(L, "free"), f"{zero:,}", "", "gold"), kpi(t(L, "none"), f"{none:,}"), kpi("Other treatment", f"{other:,}"))
+    md(theme.share_bar([(zero, "#0B7A4B"), (none, "#8CA0A8"), (other, "#C28A16")]))
     query = st.text_input("Search by HS code or words in the description", key="lib_hs", max_chars=40).strip().lower()
     present = [c for c in ("free", "phased", "reduce", "quota", "none", "prohibited", "check") if (sch["category"] == c).any()]
     treat = st.pills("Treatment", present, format_func=lambda c: t(L, c), selection_mode="multi", key=f"lib_treat_{D}")
@@ -978,8 +980,10 @@ with tabs[5]:
 
 # 7 Sources and help -------------------------------------------------
 with tabs[6]:
-    md("#### How to use\n1. Choose the direction and goods or services.\n2. Pick from the Top 100, or type an HS code or product name.\n"
-       "3. Read the result and documents; download the Word templates.\n4. Check eligibility step by step, then prepare the invoice under Tax and invoicing.")
+    md("#### How to use")
+    steps = ["Choose the direction and goods or services.", "Pick from the Top 100, or type an HS code or product name.",
+             "Read the result and documents; download the Word templates.", "Check eligibility step by step, then prepare the invoice under Tax and invoicing."]
+    md('<div class="howto">' + "".join(f"<div><b>{n}</b>{esc(x)}</div>" for n, x in enumerate(steps, start=1)) + "</div>")
     md("#### Guardrails")
     table(["Rule", "How it works"], [["Rates and eligibility", "Only from fixed tables and rules in code. AI cannot change them."],
                                      ["AI search", "Turns your words into English product words. Codes come only from the schedules."],
